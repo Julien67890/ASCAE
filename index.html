@@ -328,6 +328,11 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .member-grid{flex:1;display:grid;gap:6px;min-width:0}
 .member .input{min-height:42px;padding:8px 11px;background:var(--surface)}
 .member .mini{color:var(--danger)}
+.member-sugg{grid-column:1/-1;display:grid;gap:4px;min-width:0}
+.member-sugg:empty{display:none}
+.member-sugg button{text-align:left;padding:8px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);min-width:0;overflow-wrap:anywhere}
+.member-sugg b{display:block;font-size:13.5px}
+.member-sugg small{display:block;color:var(--muted);font-size:12px}
 .check{display:flex;align-items:center;gap:10px;font-size:14.5px;font-weight:600;padding:12px 14px;border:1px solid var(--border);border-radius:8px;cursor:pointer}
 .check input{width:20px;height:20px;accent-color:var(--primary)}
 .seg{display:flex;background:var(--surface-2);border-radius:9px;padding:3px;gap:3px}
@@ -625,7 +630,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v61'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v62'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1460,6 +1465,32 @@ async function askDeleteProject(id) {
 /* =========================================================
    Formulaire projet
    ========================================================= */
+/* Personnes déjà saisies sur l'ensemble des chantiers, une seule fois chacune (adresse, sinon nom).
+   La saisie la plus récente l'emporte ; les champs qu'elle laisse vides sont complétés par les autres. */
+function knownUsers() {
+  const seen = new Map();
+  [...state.projects].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).forEach(pr => (pr.users || []).forEach(u => {
+    const key = lowerMail(u.email) || norm(u.name).trim();
+    if (!key || !u.name) return;
+    const k = seen.get(key);
+    if (!k) seen.set(key, { name: u.name, email: u.email || '', phone: u.phone || '', role: u.role });
+    else if (!k.phone && u.phone) k.phone = u.phone;
+  }));
+  const all = [...seen.values()];
+  /* Une saisie sans adresse n'apporte rien si la même personne existe avec la sienne. */
+  return all.filter(u => u.email || !all.some(o => o.email && norm(o.name).trim() === norm(u.name).trim()))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+}
+/* Chaque mot tapé doit commencer un mot du nom ou de l'adresse. */
+function suggestUsers(list, text, taken) {
+  const t = norm(text).split(/\s+/).filter(Boolean);
+  if (t.join('').length < 2) return [];
+  return list.filter(u => {
+    if (taken.has(lowerMail(u.email) || norm(u.name).trim())) return false;
+    const words = norm(u.name + ' ' + u.email).split(/[\s.@_-]+/);
+    return t.every(w => words.some(x => x.startsWith(w)));
+  }).slice(0, 6);
+}
 function projectForm(p) {
   const isNew = !p;
   const d = p || { name: '', address: '', users: [] };
@@ -1467,8 +1498,9 @@ function projectForm(p) {
   if (isNew) users = [{ id: uid(), name: state.settings.userName || '', email: '', role: 'Chef de projet' }, { id: uid(), name: '', email: '', role: 'Conducteur de travaux' }];
   const memberRow = u => `<div class="member" data-uid="${u.id}">
       <div class="member-grid">
-        <input class="input" data-f="name" placeholder="Nom et prénom" value="${esc(u.name)}" autocomplete="name">
-        <input class="input" data-f="email" type="email" inputmode="email" placeholder="adresse@entreprise.fr" value="${esc(u.email)}" autocomplete="email">
+        <input class="input" data-f="name" placeholder="Nom et prénom" value="${esc(u.name)}" autocomplete="off">
+        <div class="member-sugg"></div>
+        <input class="input" data-f="email" type="email" inputmode="email" placeholder="adresse@entreprise.fr" value="${esc(u.email)}" autocomplete="off">
         <input class="input" data-f="phone" type="tel" inputmode="tel" placeholder="Téléphone" value="${esc(u.phone || '')}" autocomplete="tel">
         <select class="input" data-f="role">${ROLES.map(r => `<option ${r === u.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
       </div>
@@ -1513,6 +1545,31 @@ function projectForm(p) {
         members.lastElementChild.querySelector('input').focus();
       };
       members.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.member').remove(); });
+      /* Suggestions pendant la saisie du nom : un toucher préremplit les quatre champs, qui restent modifiables. */
+      const known = knownUsers();
+      let hits = [];
+      const hideSugg = keep => $$('.member-sugg', members).forEach(x => { if (x !== keep) x.innerHTML = ''; });
+      const suggest = inp => {
+        const row = inp.closest('.member'), box = $('.member-sugg', row);
+        const taken = new Set();
+        $$('.member', members).filter(m => m !== row).forEach(m => {
+          const k = lowerMail($('[data-f=email]', m).value) || norm($('[data-f=name]', m).value).trim();
+          if (k) taken.add(k);
+        });
+        hideSugg(box);
+        hits = suggestUsers(known, inp.value, taken);
+        box.innerHTML = hits.map((u, i) => `<button type="button" data-pick="${i}"><b>${esc(u.name)}</b><small>${esc([u.role, u.email, u.phone].filter(Boolean).join(' · '))}</small></button>`).join('');
+        if (hits.length) box.scrollIntoView({ block: 'nearest' }); /* visibles au-dessus du clavier */
+      };
+      members.addEventListener('input', e => { if (e.target.matches('[data-f=name]')) suggest(e.target); });
+      members.addEventListener('focusin', e => { const row = e.target.closest('.member'); hideSugg(row && $('.member-sugg', row)); });
+      members.addEventListener('click', e => {
+        const b = e.target.closest('[data-pick]'); if (!b) return;
+        const u = hits[+b.dataset.pick], row = b.closest('.member');
+        ['name', 'email', 'phone'].forEach(k => { const el = $(`[data-f=${k}]`, row); el.value = u[k]; el.classList.remove('invalid'); });
+        if (ROLES.includes(u.role)) $('[data-f=role]', row).value = u.role;
+        hideSugg(); sheetDirty = true;
+      });
       sh.addEventListener('input', e => e.target.classList.remove('invalid'));
       const submit = () => {
         const E = f.elements, name = E.pname.value.trim();
