@@ -413,6 +413,9 @@ td .avatars{margin-left:0}
 .auth-foot{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;text-align:center;line-height:1.5}
 .syncbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:120;display:flex;align-items:center;gap:8px;background:var(--warn-bg);color:var(--warning);border:1px solid currentColor;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:650;box-shadow:var(--shadow)}
 .syncbar[hidden]{display:none}
+/* Le bandeau ne doit jamais gêner la saisie : il laisse passer le toucher et remonte quand une feuille est ouverte. */
+.syncbar{pointer-events:none}
+body.noscroll .syncbar{bottom:auto;top:calc(6px + env(safe-area-inset-top,0px))}
 .syncdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .acct{display:flex;align-items:center;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:6px}
 .acct b{display:block;font-size:13.5px;word-break:break-all}
@@ -622,7 +625,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v60'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v61'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -794,6 +797,7 @@ function startSync() {
     FB.ready = true;
     rerender();
     if (first) offerLegacyImport();
+    resumeDraft();
   }, err => {
     console.error(err);
     FB.ready = true;
@@ -897,6 +901,7 @@ function authSetup() {
       startSync();
       route();
     } else {
+      activeDraft = null; resumePending = true;
       FB.user = null; FB.email = ''; FB.ready = false;
       $('#au-form').hidden = false;
       if (FB.stop) { FB.stop(); FB.stop = null; }
@@ -1093,9 +1098,116 @@ function toast(msg) {
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 220); }, 2400);
 }
 
+/* =========================================================
+   Saisie en cours : copie automatique sur l'appareil
+   Le système peut fermer l'application en arrière-plan : tout ce qui est saisi dans un compte
+   rendu ou une fiche est recopié à chaque frappe, puis rouvert au redémarrage.
+   Textes et cases dans localStorage (écriture immédiate), photos dans IndexedDB (volumineuses).
+   ========================================================= */
+const LS_DRAFTS = 'suivi-chantiers:saisies';
+const readDrafts = () => { try { return JSON.parse(localStorage.getItem(LS_DRAFTS)) || {}; } catch (e) { return {}; } };
+const writeDrafts = all => { try { localStorage.setItem(LS_DRAFTS, JSON.stringify(all)); } catch (e) { console.error(e); } };
+let photoDb = null;
+function draftPhotos(mode, fn) {
+  if (!photoDb) photoDb = new Promise((res, rej) => {
+    const o = indexedDB.open('ascae-saisies', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('photos');
+    o.onsuccess = () => res(o.result);
+    o.onerror = () => rej(o.error);
+  });
+  return photoDb.then(db => new Promise((res, rej) => {
+    const t = db.transaction('photos', mode), q = fn(t.objectStore('photos'));
+    t.oncomplete = () => res(q && q.result);
+    t.onerror = t.onabort = () => rej(t.error);
+  }));
+}
+function removeDraft(key) {
+  const all = readDrafts(), d = all[key];
+  if (!d) return;
+  delete all[key]; writeDrafts(all);
+  const ids = Object.keys((d.extra && d.extra.fresh) || {});
+  if (ids.length) draftPhotos('readwrite', st => { ids.forEach(id => st.delete(id)); }).catch(err => console.error(err));
+}
+/* Valeurs saisies d'une feuille, indexées par champ. */
+function formValues(sh) {
+  const out = {};
+  $$('.sheet-body input, .sheet-body textarea, .sheet-body select', sh).forEach(el => {
+    if (el.type === 'file' || el.type === 'search') return;
+    if (el.dataset.step) out['step:' + el.dataset.step] = el.value;
+    else if (el.type === 'radio') { if (!(el.name in out)) out[el.name] = ''; if (el.checked) out[el.name] = el.value; }
+    else if (el.type === 'checkbox') out['box:' + (el.id || el.name + '=' + el.value)] = el.checked;
+    else out[el.name || el.id] = el.value;
+  });
+  return out;
+}
+function fillForm(sh, values) {
+  const fire = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  $$('.sheet-body input, .sheet-body textarea, .sheet-body select', sh).forEach(el => {
+    if (el.type === 'file' || el.type === 'search') return;
+    const k = el.dataset.step ? 'step:' + el.dataset.step : el.type === 'checkbox' ? 'box:' + (el.id || el.name + '=' + el.value) : el.name || el.id;
+    if (!(k in values)) return;
+    if (el.type === 'radio') { const on = el.value === values[k]; if (el.checked === on) return; el.checked = on; }
+    else if (el.type === 'checkbox') el.checked = values[k];
+    else el.value = values[k];
+    fire(el);
+  });
+}
+let activeDraft = null;
+/* Seuls les champs modifiés depuis l'ouverture sont gardés : à la reprise, ils se posent sur les données à jour. */
+function trackDraft(sh, key, meta, { extra = () => null } = {}) {
+  const initial = formValues(sh);
+  const draft = {
+    key,
+    saved: readDrafts()[key] || null,
+    save() {
+      if (activeDraft !== draft) return;
+      const now = formValues(sh), values = {};
+      Object.keys(now).forEach(k => { if (now[k] !== initial[k]) values[k] = now[k]; });
+      const x = extra();
+      if (!Object.keys(values).length && !x) return removeDraft(key);
+      const all = readDrafts();
+      all[key] = { ...meta, email: FB.email, values, extra: x, savedAt: Date.now() };
+      writeDrafts(all);
+    }
+  };
+  activeDraft = draft;
+  sh.addEventListener('input', () => draft.save());
+  sh.addEventListener('change', () => draft.save());
+  return draft;
+}
+const flushDraft = () => { if (activeDraft) activeDraft.save(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushDraft(); });
+addEventListener('pagehide', flushDraft);
+
+/* Au démarrage : rouvre la dernière saisie interrompue de ce compte. */
+let resumePending = true;
+async function resumeDraft() {
+  if (!resumePending) return;
+  if ($('#sheet-root').classList.contains('open')) { resumePending = false; return; }
+  const last = Object.entries(readDrafts()).filter(([, d]) => d.email === FB.email).sort((a, b) => b[1].savedAt - a[1].savedAt)[0];
+  if (!last) { resumePending = false; return; }
+  const [key, d] = last, p = getP(d.pid);
+  if (!p) return; /* chantier pas encore reçu : on réessaiera à la prochaine synchronisation */
+  resumePending = false;
+  if (d.kind === 'fiche') await catalogueReady;
+  if ($('#sheet-root').classList.contains('open')) return;
+  const target = d.id ? (d.kind === 'fiche' ? p.fiches : p.reports).find(x => x.id === d.id) : null;
+  if ((d.id && !target) || (d.kind === 'fiche' && !FICHES[target ? target.model : d.model])) return;
+  go('#/p/' + p.id + '/suivi');
+  setTimeout(() => {
+    if ($('#sheet-root').classList.contains('open')) return;
+    if (d.kind === 'report') reportForm(p, target, d.opts);
+    else {
+      const back = d.ctx.reportId ? () => { const r = p.reports.find(x => x.id === d.ctx.reportId); if (r) viewReport(p, r); } : null;
+      ficheForm(p, target, { ...d.ctx, back }, d.model);
+    }
+  }, 60);
+}
+
 let sheetOpenedAt = 0;
 function openSheet({ title, body, foot = '', onMount, size = '' }) {
   const root = $('#sheet-root');
+  flushDraft(); activeDraft = null; /* une feuille qui en remplace une autre ne détruit pas sa saisie */
   root.innerHTML = `<div class="scrim" data-sheet-close></div>
     <div class="sheet ${size}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="sheet-grip"></div>
@@ -1121,6 +1233,8 @@ function openSheet({ title, body, foot = '', onMount, size = '' }) {
 }
 let sheetGuard = false, sheetDirty = false;
 function dropSheet() {
+  /* Fermeture voulue (enregistrement ou abandon confirmé) : la copie de secours n'a plus d'objet. */
+  if (activeDraft) { removeDraft(activeDraft.key); activeDraft = null; }
   const root = $('#sheet-root');
   root.classList.remove('open'); root.innerHTML = '';
   document.body.classList.remove('noscroll');
@@ -1595,6 +1709,7 @@ function requestForm(p, r) {
           closeSheet(true); toast('Demande créée'); rerender();
           if (notify) mailSheet(requestMail(p, nr));
         } else {
+          r = p.requests.find(x => x.id === r.id) || r;
           Object.assign(r, data); r.updatedAt = Date.now();
           logFeed(p, 'request', 'Demande modifiée : ' + r.title);
           touch(p); closeSheet(true); toast('Demande enregistrée'); rerender();
@@ -1753,6 +1868,7 @@ function reportForm(p, r, opts) {
   const recips = p.users.filter(u => u.email);
   const openReqs = [...p.requests].sort((a, b) =>
     (ST_ORD[a.status] - ST_ORD[b.status]) || (b.createdAt - a.createdAt));
+  let draft;
   openSheet({
     title: isNew ? 'Nouveau compte rendu' : 'Modifier le compte rendu', size: 'lg',
     body: `<form id="crf" novalidate>
@@ -1815,8 +1931,7 @@ function reportForm(p, r, opts) {
         const l = p.links.photos[0];
         const u = l && safeUrl(l.url);
         if (u) { window.open(u, '_blank', 'noopener'); return; }
-        closeSheet();
-        toast("Ajoutez d'abord le lien du dossier photos");
+        toast("Ajoutez d'abord le lien du dossier photos. Votre saisie est conservée.");
         linkForm(p, null, 'photos');
       };
       const who = $('#cr-who', sh);
@@ -1841,10 +1956,16 @@ function reportForm(p, r, opts) {
         }
         const avantCom = r ? (r.comment || '') : '';
         const avantEtapes = p.steps.map(s => ({ id: s.id, name: s.name, v: s.progress || 0 }));
-        $$('[data-step]', sh).forEach(i => { const s = p.steps.find(x => x.id === i.dataset.step); if (s) s.progress = +i.value; });
+        $$('[data-step]', sh).filter(i => i.value !== i.defaultValue).forEach(i => { const s = p.steps.find(x => x.id === i.dataset.step); if (s) s.progress = +i.value; });
         const bouges = avantEtapes.filter(a => { const s = p.steps.find(x => x.id === a.id); return s && (s.progress || 0) !== a.v; });
         let rep = r;
-        if (isNew) { rep = { id: uid(), createdAt: Date.now(), ...data }; p.reports.push(rep); } else Object.assign(rep, data);
+        if (isNew) { rep = { id: uid(), createdAt: Date.now(), ...data }; p.reports.push(rep); }
+        else {
+          /* Une synchronisation reçue pendant la saisie remplace les objets : on écrit dans la version à jour. */
+          rep = p.reports.find(x => x.id === r.id);
+          if (!rep) { rep = r; p.reports.push(rep); }
+          Object.assign(rep, data);
+        }
         rep.status = send || wasSent ? 'valide' : 'brouillon';
         rep.progressAt = progress(p);
         rep.stepsSnapshot = p.steps.map(s => ({ name: s.name, progress: s.progress || 0 }));
@@ -1914,8 +2035,19 @@ function reportForm(p, r, opts) {
         const rep = persist(true); if (rep) { closeSheet(); toast(rep.closedRequest ? 'Compte rendu validé, demande close' : 'Compte rendu validé'); rerender(); mailSheet(reportMail(p, rep)); }
       };
       f.onsubmit = e => e.preventDefault();
+
+      const key = ['cr', p.id, r ? r.id : 'new', r ? '' : (o.requestId || '')].join(':');
+      draft = trackDraft(sh, key, { kind: 'report', pid: p.id, id: r ? r.id : '', opts: o });
     }
   });
+  if (draft.saved) {
+    const sh = $('#sheet-root .sheet'), v = draft.saved.values;
+    /* Champs masqués ou verrouillés à l'ouverture : on les rétablit avant de les remplir. */
+    if ('author' in v && !$('#cr-a', sh)) { const w = $('#cr-who', sh); if (w) w.click(); }
+    if (Object.keys(v).some(k => k.startsWith('step:'))) { const u = $('#cr-unlock', sh); if (u) u.click(); }
+    fillForm(sh, v);
+    sheetDirty = true; toast('Saisie restaurée');
+  }
 }
 function reportMail(p, r) {
   const all = p.users.filter(u => u.email).map(u => u.email);
@@ -2127,6 +2259,7 @@ function viewReport(p, r) {
       $('#cv-edit', sh).onclick = () => { closeSheet(); reportForm(p, r); };
       $('#cv-mail', sh).onclick = async () => {
         if (!await confirmMissingFiches(p, r.requestId)) return;
+        r = p.reports.find(x => x.id === r.id) || r;
         const first = r.status !== 'valide';
         r.status = 'valide'; r.sentAt = Date.now();
         /* Première validation seulement : un simple renvoi ne referme pas une demande rouverte entre-temps. */
@@ -2137,7 +2270,7 @@ function viewReport(p, r) {
       };
       $('#cv-del', sh).onclick = async () => {
         if (await confirmDialog({ title: 'Supprimer le compte rendu ?', message: `Le compte rendu du ${fmtDate(r.date)} sera définitivement supprimé.`, confirm: 'Supprimer' })) {
-          p.reports = p.reports.filter(x => x !== r); touch(p); closeSheet(); toast('Compte rendu supprimé'); rerender();
+          p.reports = p.reports.filter(x => x.id !== r.id); touch(p); closeSheet(); toast('Compte rendu supprimé'); rerender();
         }
       };
     }
@@ -2149,12 +2282,18 @@ function viewReport(p, r) {
    iPadOS se présente comme un Mac : on le reconnaît à son écran tactile. */
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
   || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const MAIL_NAME = IS_MOBILE ? 'votre application de messagerie' : 'Outlook web';
+/* Le choix fait dans les Paramètres l'emporte ; sans choix : Outlook web sur ordinateur, application ailleurs.
+   Réglage propre à l'appareil. */
+const mailMode = () => state.settings.mail || (IS_MOBILE ? 'app' : 'web');
+const mailName = () => mailMode() === 'web' ? 'Outlook web' : 'votre application de messagerie';
+/* Outlook web s'ouvre dans un nouvel onglet ; l'application, sans onglet vide (sauf dans un cadre). */
+const mailBlank = () => mailMode() === 'web' || window.self !== window.top;
+const mailAttrs = () => (mailBlank() ? ' target="_blank"' : '') + ' rel="noopener"';
 
 /* encodeURIComponent et non URLSearchParams : les espaces doivent rester %20, pas « + ». */
 function mailHref(to, subject, body) {
   const q = 'subject=' + encodeURIComponent(subject) + (body ? '&body=' + encodeURIComponent(body) : '');
-  return IS_MOBILE
+  return mailMode() === 'app'
     ? 'mailto:' + to.join(',') + '?' + q
     : 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(to.join(';')) + '&' + q;
 }
@@ -2166,7 +2305,7 @@ function mailSheet(m) {
   openSheet({
     title: m.title || 'Envoyer par e-mail', size: 'lg',
     body: `<div class="flabel">Destinataires</div>
-      <div class="recips">${m.to.length ? m.to.map(e => `<span class="chip">${ic('mail', 13)}<span>${esc(e)}</span></span>`).join('') : '<span class="hint">Aucune adresse e-mail renseignée : vous pourrez choisir les destinataires dans ${MAIL_NAME}.</span>'}</div>
+      <div class="recips">${m.to.length ? m.to.map(e => `<span class="chip">${ic('mail', 13)}<span>${esc(e)}</span></span>`).join('') : `<span class="hint">Aucune adresse e-mail renseignée : vous pourrez choisir les destinataires dans ${mailName()}.</span>`}</div>
       <div class="flabel">Objet</div><div class="mail-subj">${esc(m.subject)}</div>
       <div class="flabel">Message</div>
       ${m.html ? `<div class="segbar"><button type="button" class="on" data-view="rich">Mis en forme</button><button type="button" data-view="plain">Texte envoyé</button></div>
@@ -2174,10 +2313,10 @@ function mailSheet(m) {
         <pre class="mail-body" id="mv-plain" hidden>${esc(m.body)}</pre>`
       : `<pre class="mail-body">${esc(m.body)}</pre>`}
       ${long ? `<div class="notice warn">${ic('alert', 16)}<span><b>Message long :</b> certaines messageries tronquent le texte pré-rempli. Vérifiez qu'il est complet avant d'envoyer, ou utilisez « Mise en page » puis collez dans votre e-mail.</span></div>`
-        : (m.html ? `<div class="notice">${ic('send', 16)}<span><b>Envoyer</b> ouvre ${MAIL_NAME} avec le message ci-dessus, barres de couleur comprises. <b>Mise en page</b> copie la version encadrée à coller dans le message.</span></div>` : '')}`,
+        : (m.html ? `<div class="notice">${ic('send', 16)}<span><b>Envoyer</b> ouvre ${mailName()} avec le message ci-dessus, barres de couleur comprises. <b>Mise en page</b> copie la version encadrée à coller dans le message.</span></div>` : '')}`,
     foot: m.html
-      ? `<button class="btn btn-ghost" id="m-both">${ic('copy', 17)} Mise en page</button><a class="btn btn-primary" id="m-open" href="${esc(href)}"${IS_MOBILE ? "" : ' target="_blank"'} rel="noopener">${ic('send', 17)} Envoyer</a>`
-      : `<button class="btn btn-ghost" id="m-copy">${ic('copy', 17)} Copier</button><a class="btn btn-primary" id="m-open" href="${esc(href)}"${IS_MOBILE ? "" : ' target="_blank"'} rel="noopener">${ic('send', 17)} Envoyer</a>`,
+      ? `<button class="btn btn-ghost" id="m-both">${ic('copy', 17)} Mise en page</button><a class="btn btn-primary" id="m-open" href="${esc(href)}"${mailAttrs()}>${ic('send', 17)} Envoyer</a>`
+      : `<button class="btn btn-ghost" id="m-copy">${ic('copy', 17)} Copier</button><a class="btn btn-primary" id="m-open" href="${esc(href)}"${mailAttrs()}>${ic('send', 17)} Envoyer</a>`,
     onMount(sh) {
       $$('.segbar [data-view]', sh).forEach(b => b.onclick = () => {
         const rich = b.dataset.view === 'rich';
@@ -2187,7 +2326,6 @@ function mailSheet(m) {
       });
       const a = $('#m-open', sh);
       if (a) {
-        if (window.self !== window.top) a.target = '_blank';
         a.addEventListener('click', () => setTimeout(() => closeSheet(true), 400));
       }
 
@@ -2214,7 +2352,7 @@ function mailSheet(m) {
           const lnk = document.createElement('a');
           lnk.href = rich ? hrefEmpty : href;
           lnk.rel = 'noopener';
-          if (!IS_MOBILE || window.self !== window.top) lnk.target = '_blank';
+          if (mailBlank()) lnk.target = '_blank';
           document.body.appendChild(lnk); lnk.click(); lnk.remove();
           setTimeout(() => closeSheet(true), 500);
         }, 550);
@@ -2403,7 +2541,7 @@ function tabContacts(p) {
     </div>
     <div class="contact-actions">
       ${c.phone ? `<a class="round" href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}" aria-label="Appeler ${esc(c.name)}" title="${esc(c.phone)}">${ic('phone', 18)}</a>` : ''}
-      ${c.email ? `<a class="round" href="mailto:${esc(c.email)}" aria-label="Écrire à ${esc(c.name)}" title="${esc(c.email)}">${ic('mail', 18)}</a>` : ''}
+      ${c.email ? `<a class="round" href="${esc(mailHref([c.email], '', ''))}"${mailAttrs()} aria-label="Écrire à ${esc(c.name)}" title="${esc(c.email)}">${ic('mail', 18)}</a>` : ''}
     </div>
   </div>`).join('')}</div>`;
 }
@@ -2452,7 +2590,7 @@ function tabEquipe(p) {
   const body = p.users.length ? `<div class="list">${p.users.map(u => `<div class="contact">
       ${avatar(u.name, 'lg')}
       <div class="item-main"><div class="item-title">${esc(u.name)}</div><div class="item-sub">${esc(u.role)}</div><div class="item-sub">${u.email ? esc(u.email) : '<span style="color:var(--danger)">Adresse e-mail manquante</span>'}</div>${u.phone ? `<div class="item-sub">${esc(u.phone)}</div>` : ''}</div>
-      <div class="contact-actions">${u.phone ? `<a class="round" href="tel:${esc(u.phone.replace(/[^+\d]/g, ''))}" aria-label="Appeler ${esc(u.name)}">${ic('phone', 18)}</a>` : ''}${u.email ? `<a class="round" href="mailto:${esc(u.email)}" aria-label="Écrire à ${esc(u.name)}">${ic('mail', 18)}</a>` : ''}</div>
+      <div class="contact-actions">${u.phone ? `<a class="round" href="tel:${esc(u.phone.replace(/[^+\d]/g, ''))}" aria-label="Appeler ${esc(u.name)}">${ic('phone', 18)}</a>` : ''}${u.email ? `<a class="round" href="${esc(mailHref([u.email], '', ''))}"${mailAttrs()} aria-label="Écrire à ${esc(u.name)}">${ic('mail', 18)}</a>` : ''}</div>
     </div>`).join('')}</div>` : emptyState('users', 'Aucun utilisateur', 'Ajoutez les chefs de projet et conducteurs de travaux qui suivent ce chantier.', '');
   return `<div class="notice">${ic('users', 16)}<span>Ces personnes peuvent recevoir les demandes d'intervention et reçoivent chaque compte rendu validé par e-mail.</span></div>
     ${body}
@@ -2615,6 +2753,8 @@ function settingsSheet() {
       <button class="btn btn-ghost btn-block mb" id="s-out">Se déconnecter</button>
       <div class="field"><label for="s-name">Votre nom</label><input id="s-name" value="${esc(state.settings.userName)}" placeholder="Utilisé comme rédacteur par défaut" autocomplete="name" required></div>
       <div class="field"><div class="flabel">Apparence</div><div class="seg" id="s-theme">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button type="button" data-t="${k}" class="${k === th ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="field mt"><div class="flabel">Envoi des e-mails</div><div class="seg" id="s-mail">${[['web', 'Outlook web'], ['app', 'Application Outlook']].map(([k, l]) => `<button type="button" data-m="${k}" class="${k === mailMode() ? 'active' : ''}">${l}</button>`).join('')}</div>
+        <p class="hint mt-xs">Réglage propre à cet appareil. « Application » ouvre la messagerie définie par défaut sur l'appareil.</p></div>
       <p class="hint mt">Version de l'application : ${APP_VERSION}. Si une nouveauté n'apparaît pas, fermez complètement l'application puis rouvrez-la.</p>
       <p class="hint mt">Les chantiers sont enregistrés sur votre compte et partagés avec les adresses e-mail de l'équipe. L'application reste utilisable hors connexion : les modifications partent au retour du réseau.</p>`,
     foot: `<button class="btn btn-primary btn-block" data-sheet-close>Fermer</button>`,
@@ -2638,6 +2778,11 @@ function settingsSheet() {
           toast('Le nom est obligatoire : il identifie vos modifications pour le reste de l\'équipe');
         }
       });
+      $('#s-mail', sh).onclick = e => {
+        const b = e.target.closest('[data-m]'); if (!b) return;
+        state.settings.mail = b.dataset.m; save(); rerender();
+        $$('#s-mail button', sh).forEach(x => x.classList.toggle('active', x === b));
+      };
       $('#s-theme', sh).onclick = e => {
         const b = e.target.closest('[data-t]'); if (!b) return;
         state.settings.theme = b.dataset.t; save(); applyTheme();
@@ -2889,6 +3034,7 @@ function ficheForm(p, f, ctx, modelId) {
   const ph = {}; m.photos.forEach(([c]) => { ph[c] = (d.photos[c] || []).slice(); });
   const photoSrc = {}, fresh = {}, removed = new Set();
   let photosReady = Promise.resolve();
+  let renderRestored = () => {};
 
   const crit = m.criteria.map(c => `<div class="fq" data-c="${c.id}">
       <div class="fq-q"><span>${esc(c.label)}</span><i class="fq-tag">${esc(c.crit || 'Critique')}</i></div>
@@ -2904,6 +3050,7 @@ function ficheForm(p, f, ctx, modelId) {
         </div></div>
       <div class="fq-thumbs" data-ph-box="${cat}"></div></div>`).join('');
 
+  let draft;
   openSheet({
     title: m.title, size: 'lg fiche-sheet',
     body: `<form id="fqf" novalidate>
@@ -2987,13 +3134,15 @@ function ficheForm(p, f, ctx, modelId) {
           $(`[data-ph-count="${cat}"]`, sh).textContent = ids.length ? plural(ids.length, 'photo') : 'Aucune photo';
         });
       };
+      renderRestored = renderPhotos;
       renderPhotos();
       sh.addEventListener('click', e => {
         const b = e.target.closest('[data-del]'); if (!b) return;
         const id = b.dataset.del, cat = b.dataset.cat;
         ph[cat] = (ph[cat] || []).filter(x => x !== id);
-        if (fresh[id]) delete fresh[id]; else removed.add(id);
-        renderPhotos();
+        if (fresh[id]) { delete fresh[id]; draftPhotos('readwrite', st => st.delete(id)).catch(err => console.error(err)); }
+        else removed.add(id);
+        renderPhotos(); if (draft) draft.save();
       });
       sh.addEventListener('change', async e => {
         const inp = e.target.closest('input[type=file][data-cat]'); if (!inp) return;
@@ -3002,9 +3151,12 @@ function ficheForm(p, f, ctx, modelId) {
           try {
             const r = await compressImage(file), id = uid();
             (ph[cat] = ph[cat] || []).push(id); photoSrc[id] = r.data; fresh[id] = { cat, data: r.data };
+            sheetDirty = true;
+            await draftPhotos('readwrite', st => st.put(r.data, id)).catch(err => console.error(err));
+            if (draft) draft.save();
           } catch (err) { toast('Photo illisible'); }
         }
-        renderPhotos();
+        renderPhotos(); if (draft) draft.save();
       });
       if (!isNew && Object.values(d.photos).flat().length) {
         photosReady = loadFichePhotos(f).then(src => { Object.assign(photoSrc, src); renderPhotos(); })
@@ -3036,7 +3188,8 @@ function ficheForm(p, f, ctx, modelId) {
         }
         const rec = isNew
           ? { id: uid(), model: m.id, modelVersion: m.version, requestId: ctx.requestId || '', reportId: ctx.reportId || '', createdAt: Date.now(), author: meName() }
-          : f;
+          : (p.fiches || []).find(x => x.id === f.id) || f;
+        if (!isNew && !(p.fiches || []).includes(rec)) (p.fiches = p.fiches || []).push(rec);
         Object.assign(rec, data, {
           photos: ph, ncOpen: m.criteria.filter(c => data.answers[c.id] === 'NC').length,
           status: valider || rec.status === 'validee' ? 'validee' : 'brouillon', updatedAt: Date.now()
@@ -3082,11 +3235,40 @@ function ficheForm(p, f, ctx, modelId) {
       if (del) del.onclick = async () => {
         if (!await confirmDialog({ title: 'Supprimer la fiche ?', message: `La fiche « ${esc(m.title)} » du ${fmtDate(f.date)} sera définitivement supprimée, photos comprises.`, confirm: 'Supprimer' })) return;
         Object.values(f.photos || {}).flat().forEach(id => deleteDoc(doc(FICHE_PHOTOS, id)).catch(err => console.error(err)));
-        p.fiches = (p.fiches || []).filter(x => x !== f); touch(p);
+        p.fiches = (p.fiches || []).filter(x => x.id !== f.id); touch(p);
         closeSheet(true); toast('Fiche supprimée'); rerender(); if (ctx.back) ctx.back();
       };
+
+      const key = ['fq', p.id, f ? f.id : 'new', f ? '' : modelId, f ? '' : (ctx.reportId || '')].join(':');
+      const initialPh = canon(ph);
+      draft = trackDraft(sh, key,
+        { kind: 'fiche', pid: p.id, id: f ? f.id : '', model: m.id, ctx: { reportId: ctx.reportId || '', requestId: ctx.requestId || '' } },
+        { extra: () => canon(ph) === initialPh && !removed.size ? null
+            : { ph, removed: [...removed], fresh: Object.fromEntries(Object.entries(fresh).map(([id, x]) => [id, x.cat])) } });
     }
   });
+  if (draft.saved) {
+    const sh = $('#sheet-root .sheet'), x = draft.saved.extra, mine = draft;
+    if (x) {
+      Object.keys(ph).forEach(cat => { ph[cat] = (x.ph[cat] || []).slice(); });
+      x.removed.forEach(id => removed.add(id));
+      Object.entries(x.fresh).forEach(([id, cat]) => { fresh[id] = { cat, data: '' }; });
+      /* Les photos reviennent d'IndexedDB ; l'enregistrement et le PDF les attendent. */
+      const back = Promise.all(Object.keys(x.fresh).map(id => draftPhotos('readonly', st => st.get(id)).catch(() => null).then(data => {
+        if (data) { photoSrc[id] = data; fresh[id].data = data; return; }
+        delete fresh[id];
+        Object.keys(ph).forEach(cat => { ph[cat] = ph[cat].filter(n => n !== id); });
+      })));
+      const buttons = $$('#fq-save, #fq-ok', sh);
+      buttons.forEach(b => { b.disabled = true; });
+      photosReady = Promise.all([photosReady, back]).then(() => {
+        buttons.forEach(b => { b.disabled = false; });
+        if (activeDraft === mine) { renderRestored(); mine.save(); }
+      });
+    }
+    fillForm(sh, draft.saved.values); /* après les photos : la copie reste complète pendant le remplissage */
+    sheetDirty = true; toast('Saisie restaurée');
+  }
 }
 
 function ficheMail(p, rec) {
