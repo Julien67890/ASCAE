@@ -561,6 +561,73 @@ body.noscroll .syncbar{bottom:auto;top:calc(6px + env(safe-area-inset-top,0px))}
 .linked{grid-template-columns:minmax(0,1fr)}
 .linked-row.wrap b{white-space:normal;overflow:visible;text-overflow:clip}
 .sheet.fiche-sheet .sheet-foot .btn{flex:1 1 84px;padding-left:8px;padding-right:8px}
+
+/* ---------- planning ---------- */
+.pl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.pl-nav{display:flex;align-items:center;gap:6px}
+.pl-nav .icon-btn{width:40px;height:40px}
+.pl-nav .flip{transform:scaleX(-1)}
+.pl-title{font-weight:750;font-size:16px;font-stretch:88%;flex:1 1 auto;min-width:150px}
+.pl-title small{display:block;font-size:12.5px;font-weight:600;color:var(--muted);font-stretch:100%}
+.pl-bar select{height:40px;border-radius:9px;border:1px solid var(--border);background:var(--surface);padding:0 10px;font-size:14px;font-weight:650;max-width:260px;min-width:0}
+.pl-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.pl-grid{display:grid}
+.ql>span:last-child{white-space:normal;text-align:center;line-height:1.2}
+.pl-grid>*{min-width:0;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+.pl-h{padding:7px 4px;text-align:center;font-size:12.5px;font-weight:650;color:var(--muted);background:var(--surface-2)}
+.pl-h b{display:block;font-size:16px;color:var(--text);font-stretch:82%;line-height:1.15}
+.pl-h.now{background:var(--accent);color:var(--accent-ink)}
+.pl-h.now b{color:var(--accent-ink)}
+.pl-who{position:sticky;left:0;z-index:2;background:var(--surface);display:flex;align-items:center;gap:9px;padding:8px 10px;font-weight:650;font-size:14px;line-height:1.25}
+.pl-who small{display:block;color:var(--muted);font-size:12px;font-weight:600}
+.pl-who.top{background:var(--surface-2);color:var(--muted);font-size:12.5px}
+.pl-sec{grid-column:1/-1;background:var(--surface-2);font-size:12.5px;font-weight:700;color:var(--muted)}
+.pl-sec span{position:sticky;left:0;display:inline-block;padding:6px 10px}
+.pl-cell{display:flex;flex-direction:column;gap:3px;padding:3px 3px 14px;min-height:56px;cursor:pointer;width:100%}
+.pl-cell.wk{border-left:2px solid var(--muted)}
+.pl-cell:hover{background:var(--surface-2)}
+.pl-cell.clash{background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)}
+.pl-ev{display:block;width:100%;text-align:left;border-radius:6px;padding:4px 7px;font-size:12.5px;font-weight:650;line-height:1.25;border:1px solid transparent;overflow:hidden}
+.pl-ev span,.pl-ev small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-ev small{font-size:11.5px;font-weight:600;opacity:.85}
+.pl-ev.cdp{background:var(--info);color:#fff}
+.pl-ev.cdt{background:#1F7A50;color:#fff}
+.pl-ev.autre{background:#4D5B6E;color:#fff}
+.pl-ev.presta{background:#7650BE;color:#fff}
+.pl-ev.req{background:var(--accent);color:#1E2B3A}
+.pl-ev.due{background:transparent;border:1.5px dashed var(--warning);color:var(--text)}
+.pl-ev.due.late{border-color:var(--danger);color:var(--danger)}
+.pl-ev.off{background:var(--surface-2);border-color:var(--border);color:var(--muted)}
+.pl-ev.done{opacity:.55}
+.pl-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12.5px;color:var(--muted);font-weight:600}
+.pl-legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.pl-day{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.pl-day-h{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 13px;font-weight:700;font-size:14.5px;background:var(--surface-2)}
+.pl-day.now .pl-day-h{background:var(--accent);color:var(--accent-ink)}
+.pl-day.now .pl-day-h .mini{color:var(--accent-ink)}
+.pl-day-h span{flex:1}
+.pl-day-h .mini{width:44px;height:40px}
+.pl-day-l{display:grid;gap:6px;padding:8px}
+.pl-day-l:empty{display:none}
+.pl-day-l .pl-ev{padding:8px 10px;font-size:14px}
+.pl-day-l .pl-ev small{font-size:12.5px}
+.pl-ev em{font-style:normal;background:#fff;color:#B3261E;font-weight:700;font-size:12.5px;display:inline-block;border-radius:5px;padding:2px 7px;margin-top:5px}
+.pl-clash{margin:0 0 14px}
+.pl-clash:empty{display:none}
+.fic.plan{background:var(--info-bg);color:var(--info)}
+.pl-clash .notice{margin:0}
+.pl-grid .pl-ev span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media(max-width:480px){.appbar.tight{gap:6px}.appbar.tight .icon-btn{width:37px}.appbar.tight h1{font-size:19px}.appbar.tight .hint{white-space:nowrap}}
+.pl-grid .pl-ev em{white-space:normal;font-size:11.5px;line-height:1.2;padding:2px 5px}
+a.pl-who:hover{text-decoration:underline}
+.pl-by{max-width:320px;margin-bottom:12px}
+@media(max-width:719px){.pl-by{max-width:none}}
+.pl-day-h a{flex:1;padding:8px 0}
+.pl-sd{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:start}
+.pl-sd>b{text-align:center;font-size:12.5px;color:var(--muted);font-weight:650;padding:5px 0;border-radius:7px}
+.pl-sd>b i{display:block;font-style:normal;font-size:17px;font-weight:800;color:var(--text);line-height:1.1}
+.pl-sd.now>b,.pl-sd.now>b i{background:var(--accent);color:var(--accent-ink)}
+.pl-sd>div{display:grid;gap:5px}
 </style>
 </head>
 <body>
@@ -630,7 +697,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v62'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v63'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -957,7 +1024,7 @@ const ST_ORD = { encours: 0, ouverte: 1, terminee: 2 }, PR_ORD = { haute: 0, nor
 const LINK_CATS = {
   plans: { l: 'Plans', ic: 'map', col: '#2F6FC4', empty: 'Aucun lien vers les plans.' },
   photos: { l: 'Photos', ic: 'image', col: '#2E9E6A', empty: 'Aucun lien vers les photos.' },
-  planning: { l: 'Planning', ic: 'calendar', col: '#B87900', empty: 'Aucun lien vers le planning.' }
+  planning: { l: 'Planning travaux', ic: 'calendar', col: '#B87900', empty: 'Aucun lien vers le planning.' }
 };
 const PV_TEMPLATE = ['Visite technique', 'Préparation chantier', 'Fondations', 'Montage charpente', 'Pose des modules', 'Cablage DC', 'Cablage AC', 'Pose et raccordement du poste', 'Mise en service'];
 const CONTACT_ROLES = ['Client', "Maître d'œuvre", 'Bureau de contrôle', 'Coordinateur SPS', 'Gestionnaire de réseau', 'Sous-traitant', 'Fournisseur', 'Électricien', 'Couvreur'];
@@ -1018,7 +1085,8 @@ const FEED_KINDS = {
   note:    { l: 'Commentaire', ic: 'message', col: 'var(--info)' },
   step:    { l: 'Avancement', ic: 'layers', col: 'var(--accent-ink)' },
   report:  { l: 'Compte rendu', ic: 'doc', col: 'var(--success)' },
-  request: { l: 'Demande', ic: 'wrench', col: 'var(--warning)' }
+  request: { l: 'Demande', ic: 'wrench', col: 'var(--warning)' },
+  plan:    { l: 'Planning', ic: 'calendar', col: 'var(--info)' }
 };
 function logFeed(p, kind, text) {
   if (!text) return;
@@ -1336,6 +1404,7 @@ function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   let view;
   if (parts[0] === 'global') { view = 'global'; entryList = '#/global'; renderGlobal(); }
+  else if (parts[0] === 'planning') { view = 'planning'; entryList = '#/global'; renderPlanning(); }
   else if (parts[0] === 'p' && parts[1] && getP(parts[1])) {
     const pr = getP(parts[1]);
     view = 'p/' + parts[1];
@@ -1600,7 +1669,7 @@ function projectForm(p) {
 /* =========================================================
    Page projet
    ========================================================= */
-const TABS = [['suivi', 'Suivi', 'wrench'], ['journal', 'Commentaires', 'message'], ['etapes', 'Étapes', 'layers'], ['liens', 'Documents', 'link'], ['contacts', 'Contacts', 'contact'], ['equipe', 'Équipe', 'users']];
+const TABS = [['suivi', 'Suivi', 'wrench'], ['planning', 'Planning', 'calendar'], ['journal', 'Commentaires', 'message'], ['etapes', 'Étapes', 'layers'], ['liens', 'Documents', 'link'], ['contacts', 'Contacts', 'contact'], ['equipe', 'Équipe', 'users']];
 let reqFilter = 'actives', crAll = false, crFicheOnly = false, feedFilter = 'note';
 
 function renderProject(p, tab) {
@@ -1613,7 +1682,7 @@ function renderProject(p, tab) {
   const phases = n
     ? p.steps.map(s => `<span class="phase ${(s.progress || 0) >= 100 ? 'done' : ''}" title="${esc(s.name)} : ${s.progress || 0} %"><i style="width:${clamp(s.progress || 0, 0, 100)}%"></i></span>`).join('')
     : '<span class="phase"><i style="width:0"></i></span>';
-  $('#app').innerHTML = `<div class="wrap">
+  $('#app').innerHTML = `<div class="wrap ${tab === 'planning' ? 'wide' : ''}">
     <header class="appbar">
       <button class="icon-btn" data-act="back-list" aria-label="Retour aux projets">${ic('back')}</button>
       <div class="titlebox"><h1>${esc(p.name)}</h1></div>
@@ -1657,7 +1726,7 @@ function tabJournal(p) {
   const items = feedFilter === 'all' ? all : all.filter(f => f.kind === feedFilter);
   const counts = { all: all.length };
   Object.keys(FEED_KINDS).forEach(k => { counts[k] = all.filter(f => f.kind === k).length; });
-  const FEED_FILTERS = [['all', 'Tout'], ['note', 'Commentaires'], ['step', 'Avancement'], ['report', 'Comptes rendus'], ['request', 'Demandes']]
+  const FEED_FILTERS = [['all', 'Tout'], ['note', 'Commentaires'], ['step', 'Avancement'], ['report', 'Comptes rendus'], ['request', 'Demandes'], ['plan', 'Planning']]
     .filter(([k]) => k === 'all' || counts[k] > 0);
   return `
       <div class="zone-head"><h2>Commentaires et suivi</h2>
@@ -1679,10 +1748,11 @@ function tabJournal(p) {
 }
 
 function renderTab(p, tab) {
-  return ({ suivi: tabSuivi, journal: tabJournal, etapes: tabEtapes, liens: tabLiens, contacts: tabContacts, equipe: tabEquipe })[tab](p);
+  return ({ suivi: tabSuivi, planning: tabPlanning, journal: tabJournal, etapes: tabEtapes, liens: tabLiens, contacts: tabContacts, equipe: tabEquipe })[tab](p);
 }
 function bindTab(p, tab) {
   const panel = $('#panel');
+  if (tab === 'planning') $('#pl-scope', panel).onchange = e => { planScope = e.target.value; rerender(); };
   if (tab === 'etapes') {
     $$('input[type=range][data-step]', panel).forEach(i => i.addEventListener('change', () => {
       const s = p.steps.find(x => x.id === i.dataset.step);
@@ -1690,6 +1760,304 @@ function bindTab(p, tab) {
     }));
   }
 }
+
+/* ---------- Planning ----------
+   Les présences sont rangées dans le projet (p.planning). Les demandes d'intervention y sont lues
+   directement : à leur date prévue (planDate), sinon à leur échéance. Tous les projets étant chargés,
+   la comparaison entre sites se fait sur l'appareil. */
+const SLOTS = { jour: 'Journée', matin: 'Matin', aprem: 'Après-midi' };
+const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return isoOf(d); };
+const mondayOf = s => addDays(s, -((toDate(s).getDay() + 6) % 7));
+const isWeekend = s => [0, 6].includes(toDate(s).getDay());
+const fmtDay = (s, o) => toDate(s).toLocaleDateString('fr-FR', o);
+const weekNo = s => { const t = toDate(addDays(mondayOf(s), 3)); return 1 + Math.round((toDate(mondayOf(isoOf(t))) - toDate(mondayOf(t.getFullYear() + '-01-04'))) / 6048e5); };
+const dateSpan = (a, b) => a === b ? 'le ' + fmtDate(a) : 'du ' + fmtDate(a) + ' au ' + fmtDate(b);
+/* Une période qui traverse un week-end le saute, sauf demande contraire. */
+function daysOf(start, end, we) {
+  const l = [];
+  for (let d = start; d <= end && l.length < 400; d = addDays(d, 1)) l.push(d);
+  const w = l.filter(d => !isWeekend(d));
+  return we || !w.length ? l : w;
+}
+const slotsMeet = (a, b) => a === 'jour' || b === 'jour' || a === b;
+/* Une même personne a un identifiant différent sur chaque projet : on la reconnaît à son adresse, à défaut à son nom. */
+const personKey = u => u && (u.email || u.name) ? 'u:' + (lowerMail(u.email) || norm(u.name).trim()) : '';
+const prestaKey = c => 'x:' + norm(c).trim();
+const roleKind = r => r === 'Chef de projet' ? 'cdp' : r === 'Conducteur de travaux' ? 'cdt' : 'autre';
+const NOBODY = 'non-assigne';
+
+function planEvents(p) {
+  const out = [];
+  (p.planning || []).forEach(e => {
+    const base = { p, src: e, type: 'pres', slot: e.slot || 'jour', days: daysOf(e.start, e.end, e.we), busy: true, note: e.note || '' };
+    if (e.kind === 'presta') out.push({ ...base, key: prestaKey(e.company), name: e.company, sub: e.trade || 'Prestataire', cls: 'presta' });
+    else {
+      const u = userById(p, e.userId) || e;
+      out.push({ ...base, key: personKey(u), name: u.name, sub: u.role, cls: roleKind(u.role) });
+    }
+  });
+  (p.requests || []).forEach(r => {
+    const u = userById(p, r.assigneeId), done = r.status === 'terminee', day = r.planDate || (done ? '' : r.dueDate);
+    if (!day) return;
+    out.push({ p, src: r, type: r.planDate ? 'req' : 'due', slot: r.planDate ? r.planSlot || 'jour' : 'jour', days: [day], busy: !!r.planDate && !done, done,
+      key: u ? personKey(u) : NOBODY, name: u ? u.name : 'Non assignée', sub: u ? u.role : '', cls: r.planDate ? 'req' : 'due', note: r.title });
+  });
+  return out;
+}
+/* Ce qui occupe déjà cette personne sur un AUTRE chantier aux jours demandés. */
+function planClashes(pid, key, days, slot) {
+  if (!key || key === NOBODY) return [];
+  const want = new Set(days), out = [];
+  state.projects.filter(x => x.id !== pid).forEach(x => planEvents(x).forEach(e => {
+    if (!e.busy || e.key !== key || !slotsMeet(e.slot, slot)) return;
+    const hit = e.days.filter(d => want.has(d));
+    if (hit.length) out.push({ e, hit });
+  }));
+  return out;
+}
+function clashBox(name, list, presta) {
+  if (!list.length) return '';
+  return `<div class="notice warn">${ic('alert', 16)}<span><b>${esc(name)} : déjà prévu ailleurs</b>${list.map(({ e, hit }) =>
+    `<br>${esc(e.p.name)}, ${dateSpan(hit[0], hit[hit.length - 1])} (${SLOTS[e.slot].toLowerCase()})`).join('')}${presta ? '<br>À vérifier : le prestataire a peut-être plusieurs équipes.' : ''}</span></div>`;
+}
+
+let planWeek = '', planScope = 'this', planPid = null, planBy = 'site';
+const planWide = matchMedia('(min-width:720px)');
+planWide.addEventListener('change', () => { if (/^#\/(p\/[^/]+\/)?planning/.test(location.hash)) rerender(); });
+
+function planChip(e, p, multi, r, d) {
+  const off = !multi && e.p !== p, site = e.p !== p || multi;
+  const what = e.type === 'pres' ? (e.note || (e.cls === 'presta' ? e.sub : 'Sur site')) : (e.type === 'due' ? 'Échéance : ' : '') + e.note;
+  const late = e.type === 'due' && e.days[0] < today();
+  const l1 = site ? e.p.name : what, l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', site ? what : ''].filter(Boolean).join(', ');
+  /* Un engagement pris ailleurs ne se modifie pas d'ici : le toucher prépare une présence sur ce chantier, avec l'alerte. */
+  const act = off ? `data-act="new-plan" data-id="${p.id}" data-day="${d}" ${e.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`
+    : `data-act="${e.type === 'pres' ? 'edit-plan' : 'view-request'}" data-id="${e.p.id}" ${e.type === 'pres' ? 'data-eid' : 'data-rid'}="${e.src.id}"`;
+  return { off, late, l1, l2, what, attrs: `class="pl-ev ${off ? 'off' : e.cls} ${late ? 'late' : ''} ${e.done ? 'done' : ''}" ${act} title="${esc([e.name, e.p.name, what, SLOTS[e.slot]].join(' · '))}"` };
+}
+/* p absent : planning général, tous chantiers confondus. */
+function tabPlanning(p) {
+  const pid = p ? p.id : '', mine = p ? p.users : [];
+  if (planPid !== pid) { planPid = pid; planScope = p ? 'this' : 'all'; }
+  if (!planWeek) planWeek = mondayOf(isWeekend(today()) ? addDays(today(), 2) : today());
+  if (!['this', 'all'].includes(planScope) && !getP(planScope)) planScope = 'this';
+  const wide = planWide.matches, span = wide ? 14 : 7, multi = planScope !== 'this';
+  const scope = planScope === 'all' ? state.projects : planScope === 'this' ? [p] : [p, getP(planScope)];
+  const all = state.projects.flatMap(planEvents);
+  const range = Array.from({ length: span }, (_, i) => addDays(planWeek, i)), inRange = new Set(range);
+
+  /* Lignes : l'équipe de terrain, puis toute personne ou entreprise ayant quelque chose de prévu. */
+  const rows = new Map();
+  scope.forEach(x => x.users.forEach(u => {
+    const k = personKey(u);
+    if (k && roleKind(u.role) !== 'autre' && !rows.has(k)) rows.set(k, { key: k, name: u.name, sub: u.role, cls: roleKind(u.role), uid: x === p ? u.id : (mine.find(v => personKey(v) === k) || {}).id });
+  }));
+  all.forEach(e => {
+    if (!scope.includes(e.p) || rows.has(e.key) || !e.days.some(d => inRange.has(d))) return;
+    rows.set(e.key, { key: e.key, name: e.name, sub: e.sub, cls: e.type === 'pres' ? e.cls : e.key === NOBODY ? 'none' : 'autre', uid: (mine.find(v => personKey(v) === e.key) || {}).id });
+  });
+  const ord = { cdp: 0, cdt: 1, autre: 2, none: 3, presta: 4 };
+  const list = [...rows.values()].sort((a, b) => ord[a.cls] - ord[b.cls] || a.name.localeCompare(b.name, 'fr'));
+  /* Sur ce chantier seul, les engagements pris ailleurs restent visibles en gris. */
+  const shown = all.filter(e => rows.has(e.key) && (scope.includes(e.p) || (e.busy && e.key !== NOBODY)));
+  const at = (k, d) => shown.filter(e => e.key === k && e.days.includes(d)).sort((a, b) => (a.slot === 'aprem') - (b.slot === 'aprem') || (a.p !== p) - (b.p !== p));
+  const clash = evs => evs.some((a, i) => a.busy && a.key !== NOBODY && evs.some((b, j) => j > i && b.busy && a.p !== b.p && slotsMeet(a.slot, b.slot)));
+  const days = range.filter(d => !isWeekend(d) || shown.some(e => e.days.includes(d)));
+
+  const last = days[days.length - 1], w1 = weekNo(planWeek), w2 = weekNo(last);
+  const others = state.projects.filter(x => x !== p).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const bar = `<div class="zone-head"><h2>Planning</h2><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}">${ic('plus', 15)} Présence</button><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}" data-kind="presta">${ic('plus', 15)} Prestataire</button></div>
+    <div class="pl-bar">
+      <div class="pl-nav"><button class="icon-btn" data-act="plan-move" data-n="-7" aria-label="Semaine précédente">${ic('back')}</button><button class="btn btn-ghost btn-sm" data-act="plan-today">Aujourd'hui</button><button class="icon-btn" data-act="plan-move" data-n="7" aria-label="Semaine suivante"><span class="flip">${ic('back')}</span></button></div>
+      <div class="pl-title">${fmtDay(planWeek, { day: 'numeric', month: 'short' })} – ${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}<small>Semaine${w1 === w2 ? '' : 's'} ${w1}${w1 === w2 ? '' : ' et ' + w2}</small></div>
+      ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option>${others.length ? `<optgroup label="Comparer avec">${others.map(x => `<option value="${x.id}" ${planScope === x.id ? 'selected' : ''}>+ ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`}
+    </div>`;
+
+  /* Planning général, une ligne par chantier : qui intervient, quel jour. */
+  const bySite = !p && planBy === 'site';
+  const sites = bySite ? [...state.projects].sort((a, b) => a.name.localeCompare(b.name, 'fr')) : [];
+  const order = { cdp: 0, cdt: 1, autre: 2, presta: 3, req: 4, due: 5 };
+  const onSite = (x, d) => all.filter(e => e.p === x && e.days.includes(d)).sort((a, b) => order[a.cls] - order[b.cls] || a.name.localeCompare(b.name, 'fr'));
+  const siteChip = (e, d) => {
+    const c = planChip(e, null, true, null, d);
+    const ailleurs = e.busy && e.key !== NOBODY ? [...new Set(all.filter(o => o.busy && o.key === e.key && o.p !== e.p && o.days.includes(d) && slotsMeet(o.slot, e.slot)).map(o => o.p.name))] : [];
+    const l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', c.what].filter(Boolean).join(', ');
+    return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
+  };
+  const toggle = p ? '' : `<div class="seg pl-by">${[['site', 'Par chantier'], ['who', 'Par personne']].map(([k, l]) => `<button type="button" data-act="plan-by" data-k="${k}" class="${k === planBy ? 'active' : ''}" aria-pressed="${k === planBy}">${l}</button>`).join('')}</div>`;
+
+  let main;
+  if (bySite && !sites.length) main = '<div class="empty-line">Aucun chantier pour le moment.</div>';
+  else if (bySite && wide) {
+    main = `<div class="pl-scroll"><div class="pl-grid" style="min-width:${190 + days.length * 96}px;grid-template-columns:190px repeat(${days.length},minmax(0,1fr))">
+      <div class="pl-who top">Chantier</div>${days.map(d => `<div class="pl-h ${d === today() ? 'now' : ''}">${fmtDay(d, { weekday: 'short' })}<b>${fmtDay(d, { day: 'numeric' })}</b></div>`).join('')}
+      ${sites.map(x => `<a class="pl-who" href="#/p/${x.id}/planning" title="Ouvrir le planning de ${esc(x.name)}"><span>${esc(x.name)}${x.address ? `<small>${esc(x.address)}</small>` : ''}</span></a>` + days.map((d, i) =>
+        `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''}" data-act="new-plan" data-id="${x.id}" data-day="${d}">${onSite(x, d).map(e => siteChip(e, d)).join('')}</div>`).join('')).join('')}
+    </div></div>`;
+  } else if (bySite) {
+    main = sites.map(x => {
+      const l = days.map(d => [d, onSite(x, d)]).filter(([, evs]) => evs.length);
+      return `<section class="pl-day"><div class="pl-day-h"><a href="#/p/${x.id}/planning">${esc(x.name)}</a><button class="mini" data-act="new-plan" data-id="${x.id}" data-day="${days.includes(today()) ? today() : days[0]}" aria-label="Ajouter sur ${esc(x.name)}">${ic('plus', 18)}</button></div>
+      <div class="pl-day-l">${l.length ? l.map(([d, evs]) => `<div class="pl-sd ${d === today() ? 'now' : ''}"><b>${fmtDay(d, { weekday: 'short' })}<i>${fmtDay(d, { day: 'numeric' })}</i></b><div>${evs.map(e => siteChip(e, d)).join('')}</div></div>`).join('') : '<p class="hint">Rien de prévu cette semaine</p>'}</div></section>`;
+    }).join('');
+  } else if (wide) {
+    const sec = t => `<div class="pl-sec"><span>${t}</span></div>`;
+    let inPresta = false;
+    main = `<div class="pl-scroll"><div class="pl-grid" style="min-width:${180 + days.length * 88}px;grid-template-columns:180px repeat(${days.length},minmax(0,1fr))">
+      <div class="pl-who top">Équipe</div>${days.map(d => `<div class="pl-h ${d === today() ? 'now' : ''}">${fmtDay(d, { weekday: 'short' })}<b>${fmtDay(d, { day: 'numeric' })}</b></div>`).join('')}
+      ${list.map(r => {
+        let h = '';
+        if (r.cls === 'presta' && !inPresta) { inPresta = true; h = sec('Prestataires'); }
+        return h + `<div class="pl-who">${r.cls === 'none' ? '' : avatar(r.name, 'xs')}<span>${esc(r.name)}<small>${esc(r.sub)}</small></span></div>` + days.map((d, i) => {
+          const evs = at(r.key, d);
+          return `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''} ${clash(evs) ? 'clash' : ''}" ${r.cls === 'none' ? '' : `data-act="new-plan" data-id="${pid}" data-day="${d}" data-key="${esc(r.key)}" ${r.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`}>${evs.map(e => {
+            const c = planChip(e, p, multi, r, d);
+            return `<button type="button" ${c.attrs}><span>${esc(c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}</button>`;
+          }).join('')}</div>`;
+        }).join('');
+      }).join('')}
+    </div></div>${list.length ? '' : '<div class="empty-line">Ajoutez des utilisateurs dans l\'onglet Équipe pour les planifier.</div>'}`;
+  } else {
+    main = days.map(d => `<section class="pl-day ${d === today() ? 'now' : ''}"><div class="pl-day-h"><span>${fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="mini" data-act="new-plan" data-id="${pid}" data-day="${d}" aria-label="Ajouter le ${fmtDate(d)}">${ic('plus', 18)}</button></div>
+      <div class="pl-day-l">${list.map(r => {
+        const evs = at(r.key, d), bad = clash(evs);
+        /* Ailleurs : utile seulement si la personne compte sur le chantier affiché. */
+        return evs.map((e, i) => {
+          const c = planChip(e, p, multi, r, d);
+          return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc([c.l1, c.l2].filter(Boolean).join(' · '))}</small>${bad && !i ? '<em>Deux chantiers en même temps</em>' : ''}</button>`;
+        }).join('');
+      }).join('')}</div></section>`).join('');
+  }
+  const L = [['var(--info)', 'Chef de projet'], ['#1F7A50', 'Conducteur de travaux'], ['#7650BE', 'Prestataire'], ['var(--accent)', 'Demande planifiée']];
+  return bar + toggle + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${multi ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
+}
+/* Depuis le planning général, une présence doit d'abord être rattachée à un chantier. */
+function planSitePicker(o) {
+  const known = o.kind !== 'presta' && o.key;
+  const list = state.projects.filter(x => !known || x.users.some(u => personKey(u) === o.key)).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  openSheet({
+    title: 'Sur quel chantier ?',
+    body: (known ? '<p class="hint mb">Chantiers dont cette personne fait partie de l\'équipe.</p>' : '') + (list.length
+      ? `<div class="linked">${list.map(x => `<button type="button" class="linked-row" data-site="${x.id}">${ic('pin', 16)}<span><b>${esc(x.name)}</b><small>${esc(x.address || '')}</small></span></button>`).join('')}</div>`
+      : '<p class="empty-line">Aucun chantier disponible.</p>'),
+    onMount(sh) {
+      $$('[data-site]', sh).forEach(b => b.onclick = () => {
+        const x = getP(b.dataset.site); if (!x) return;
+        planForm(x, null, { ...o, uid: known ? (x.users.find(u => personKey(u) === o.key) || {}).id : '' });
+      });
+    }
+  });
+}
+function renderPlanning() {
+  $('#app').innerHTML = `<div class="wrap wide">
+    <header class="appbar">
+      <button class="icon-btn" data-act="global" aria-label="Retour à la vue globale">${ic('back')}</button>
+      <div class="titlebox"><h1>Planning général</h1><span class="hint">${plural(state.projects.length, 'chantier')}</span></div>
+    </header>
+    <div class="panel">${tabPlanning(null)}</div>
+  </div>`;
+}
+/* Prestataires déjà saisis, tous chantiers confondus, et sociétés des contacts de ce chantier. */
+function knownPrestas(p) {
+  const m = new Map(), add = (company, trade, phone) => {
+    if (!company) return;
+    const k = prestaKey(company), o = m.get(k) || { company, trade: '', phone: '' };
+    o.trade = o.trade || trade || ''; o.phone = o.phone || phone || ''; m.set(k, o);
+  };
+  [p, ...state.projects.filter(x => x !== p)].forEach(x => (x.planning || []).forEach(e => { if (e.kind === 'presta') add(e.company, e.trade, e.phone); }));
+  p.contacts.forEach(c => { if (['Sous-traitant', 'Fournisseur', 'Électricien', 'Couvreur'].includes(c.role)) add(c.company || c.name, '', c.phone); });
+  return [...m.values()].sort((a, b) => a.company.localeCompare(b.company, 'fr'));
+}
+function planForm(p, ev, o = {}) {
+  const isNew = !ev;
+  const d = ev || { kind: o.kind || 'equipe', userId: o.uid || (p.users.find(u => u.role === 'Conducteur de travaux') || p.users[0] || {}).id || '', company: o.company || '', trade: o.trade || '', phone: '', start: o.day || today(), end: o.day || today(), slot: 'jour', we: false, note: '' };
+  const gone = !isNew && d.kind !== 'presta' && !userById(p, d.userId);
+  let kind = d.kind, slot = d.slot || 'jour';
+  const known = knownPrestas(p);
+  openSheet({
+    title: isNew ? 'Ajouter au planning' : 'Modifier le planning',
+    body: `<form id="plf" novalidate>
+      <p class="hint mb">Chantier : <b>${esc(p.name)}</b></p>
+      <div class="field"><div class="seg" id="pl-kind"><button type="button" data-k="equipe">Équipe</button><button type="button" data-k="presta">Prestataire</button></div></div>
+      <div data-for="equipe"><div class="field"><label for="pl-u">Personne sur site</label>${p.users.length || gone
+        ? `<select id="pl-u" name="userId">${gone ? `<option value="${esc(d.userId)}" selected>${esc(d.name)} (plus dans l'équipe)</option>` : ''}${p.users.map(u => `<option value="${u.id}" ${u.id === d.userId ? 'selected' : ''}>${esc(u.name)} (${esc(u.role)})</option>`).join('')}</select>`
+        : `<div class="notice warn">${ic('alert', 16)}<span>Aucun utilisateur dans l'équipe de ce chantier.</span></div>`}</div></div>
+      <div data-for="presta">
+        <div class="field"><label for="pl-c">Entreprise</label><input id="pl-c" name="company" value="${esc(d.company || '')}" list="pl-cl" autocomplete="off" placeholder="Nom du prestataire"><datalist id="pl-cl">${known.map(k => `<option value="${esc(k.company)}">`).join('')}</datalist></div>
+        <div class="grid2"><div class="field"><label for="pl-t">Intervention</label><input id="pl-t" name="trade" value="${esc(d.trade || '')}" placeholder="Levage, VRD, câblage…"></div>
+        <div class="field"><label for="pl-p">Téléphone</label><input id="pl-p" name="phone" type="tel" inputmode="tel" value="${esc(d.phone || '')}" placeholder="Facultatif"></div></div>
+      </div>
+      <div class="grid2"><div class="field"><label for="pl-s">Du</label><input id="pl-s" type="date" name="start" value="${esc(d.start)}"></div>
+      <div class="field"><label for="pl-e">Au</label><input id="pl-e" type="date" name="end" value="${esc(d.end)}"></div></div>
+      <label class="check mb" id="pl-we"><input type="checkbox" name="we" ${d.we ? 'checked' : ''}><span>Présent aussi le week-end</span></label>
+      <div class="field"><div class="seg" id="pl-slot">${Object.entries(SLOTS).map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('')}</div></div>
+      <div class="pl-clash" id="pl-clash" aria-live="polite"></div>
+      <div class="field"><label for="pl-n">Note</label><input id="pl-n" name="note" value="${esc(d.note || '')}" placeholder="Facultatif : objet de la visite, accès…"></div>
+    </form>`,
+    foot: `${isNew ? '' : `<button class="btn btn-ghost btn-icon danger" id="pl-del" aria-label="Retirer du planning">${ic('trash', 18)}</button>`}<button class="btn btn-ghost" data-sheet-close>Annuler</button><button class="btn btn-primary" id="pl-save">${isNew ? 'Ajouter' : 'Enregistrer'}</button>`,
+    onMount(sh) {
+      const f = $('#plf', sh), E = f.elements;
+      const draw = () => {
+        $$('#pl-kind button', sh).forEach(b => b.classList.toggle('active', b.dataset.k === kind));
+        $$('#pl-slot button', sh).forEach(b => b.classList.toggle('active', b.dataset.k === slot));
+        $$('[data-for]', sh).forEach(x => { x.hidden = x.dataset.for !== kind; });
+        const a = E.start.value, b = E.end.value, ok = a && b && a <= b;
+        const full = ok ? daysOf(a, b, true) : [];
+        $('#pl-we', sh).hidden = !(full.some(isWeekend) && full.some(x => !isWeekend(x)));
+        const u = E.userId && (userById(p, E.userId.value) || (gone ? d : null));
+        const name = kind === 'presta' ? E.company.value.trim() : u ? u.name : '';
+        const key = kind === 'presta' ? (name ? prestaKey(name) : '') : personKey(u);
+        $('#pl-clash', sh).innerHTML = ok && key ? clashBox(name, planClashes(p.id, key, daysOf(a, b, E.we.checked), slot), kind === 'presta') : '';
+      };
+      $('#pl-kind', sh).onclick = e => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; sheetDirty = true; draw(); } };
+      $('#pl-slot', sh).onclick = e => { const b = e.target.closest('[data-k]'); if (b) { slot = b.dataset.k; sheetDirty = true; draw(); } };
+      E.start.addEventListener('change', () => { if (E.start.value && (!E.end.value || E.end.value < E.start.value)) E.end.value = E.start.value; });
+      E.company.addEventListener('change', () => {
+        const k = known.find(x => prestaKey(x.company) === prestaKey(E.company.value)); if (!k) return;
+        if (!E.trade.value) E.trade.value = k.trade; if (!E.phone.value) E.phone.value = k.phone;
+      });
+      sh.addEventListener('input', e => { e.target.classList.remove('invalid'); draw(); });
+      sh.addEventListener('change', draw);
+      draw();
+      const bad = (el, m) => { el.classList.add('invalid'); el.focus(); toast(m); };
+      const submit = () => {
+        const a = E.start.value, b = E.end.value, data = { kind, start: a, end: b, slot, we: E.we.checked, note: E.note.value.trim() };
+        if (kind === 'presta') {
+          data.company = E.company.value.trim(); data.trade = E.trade.value.trim(); data.phone = E.phone.value.trim();
+          if (!data.company) return bad(E.company, "Indiquez l'entreprise");
+        } else {
+          const u = E.userId && (userById(p, E.userId.value) || (gone ? { ...d, id: d.userId } : null));
+          if (!u) return toast("Ajoutez d'abord des utilisateurs à l'équipe du chantier");
+          /* Copie du nom : la présence reste lisible si la personne quitte l'équipe. */
+          Object.assign(data, { userId: u.id, name: u.name, email: u.email || '', role: u.role });
+        }
+        if (!a) return bad(E.start, 'Indiquez la date de début');
+        if (!b || b < a) return bad(E.end, 'La date de fin doit suivre la date de début');
+        if (a.slice(0, 2) !== '20' || toDate(b) - toDate(a) > 366 * 864e5) return bad(E.end, 'Vérifiez les dates : un an maximum');
+        const label = (data.company || data.name) + ' ' + dateSpan(a, b) + (slot === 'jour' ? '' : ' (' + SLOTS[slot].toLowerCase() + ')');
+        p.planning = (p.planning || []).slice();
+        const i = isNew ? -1 : p.planning.findIndex(x => x.id === ev.id);
+        const rec = { id: isNew ? uid() : ev.id, createdAt: isNew ? Date.now() : ev.createdAt, createdBy: isNew ? meName() : ev.createdBy, ...data };
+        if (i < 0) p.planning.push(rec); else p.planning[i] = rec;
+        logFeed(p, 'plan', (isNew ? 'Planning : ' : 'Planning modifié : ') + label);
+        if (!inView(a, b)) planWeek = mondayOf(a);
+        touch(p); closeSheet(true); toast(isNew ? 'Ajouté au planning' : 'Planning enregistré'); rerender();
+      };
+      $('#pl-save', sh).onclick = submit;
+      f.onsubmit = e => { e.preventDefault(); submit(); };
+      const del = $('#pl-del', sh);
+      if (del) del.onclick = async () => {
+        const n = d.company || d.name;
+        if (!await confirmDialog({ title: 'Retirer du planning ?', message: `<b>${esc(n)}</b> ${dateSpan(d.start, d.end)} sur ${esc(p.name)}.`, confirm: 'Retirer' })) return;
+        p.planning = (p.planning || []).filter(x => x.id !== ev.id);
+        logFeed(p, 'plan', 'Retiré du planning : ' + n + ' ' + dateSpan(d.start, d.end));
+        touch(p); closeSheet(true); toast('Retiré du planning'); rerender();
+      };
+    }
+  });
+}
+const inView = (a, b) => !planWeek || (a <= addDays(planWeek, planWide.matches ? 13 : 6) && b >= planWeek);
 
 /* ---------- Demandes d'intervention ---------- */
 function tabDemandes(p) {
@@ -1717,6 +2085,7 @@ function reqItem(p, r) {
         <span class="pill ${st.c}">${st.l}</span>
         ${r.priority === 'haute' ? '<span class="pill pr-haute">Urgente</span>' : ''}
         ${r.dueDate ? `<span class="meta ${overdue ? 'overdue' : ''}">${ic(overdue ? 'alert' : 'calendar', 14)}${overdue ? 'En retard, ' : ''}${fmtDate(r.dueDate)}</span>` : ''}
+        ${r.planDate && r.status !== 'terminee' ? `<span class="meta">${ic('calendar', 14)}Prévue le ${fmtDate(r.planDate)}</span>` : ''}
         <span class="meta">${u ? avatar(u.name, 'xs') + esc(u.name) : 'Non assignée'}</span>
       </div>
     </div>
@@ -1737,6 +2106,11 @@ function requestForm(p, r) {
         <div class="field"><label for="rf-p">Priorité</label><select id="rf-p" name="priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${k === d.priority ? 'selected' : ''}>${v.l}</option>`).join('')}</select></div>
         <div class="field"><label for="rf-e">Échéance</label><input id="rf-e" type="date" name="dueDate" value="${esc(d.dueDate)}"></div>
       </div>
+      <div class="grid2">
+        <div class="field"><label for="rf-pd">Intervention prévue le</label><input id="rf-pd" type="date" name="planDate" value="${esc(d.planDate || '')}"></div>
+        <div class="field"><label for="rf-ps">Créneau</label><select id="rf-ps" name="planSlot">${Object.entries(SLOTS).map(([k, l]) => `<option value="${k}" ${k === (d.planSlot || 'jour') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="pl-clash" id="rf-clash" aria-live="polite"></div>
       <div class="field"><div class="flabel">Fiches de contrôle à remplir</div>
         <div class="linked" id="rf-wanted" style="margin-bottom:8px"></div>
         <button type="button" class="btn btn-ghost btn-block" id="rf-pick">${ic('plus', 17)} Demander une fiche de contrôle</button>
@@ -1752,10 +2126,15 @@ function requestForm(p, r) {
       const f = $('#rf', sh);
       sh.addEventListener('input', e => e.target.classList.remove('invalid'));
       let wanted = reqFiches(d).slice();
+      const drawClash = () => {
+        const E = f.elements, u = E.assigneeId && userById(p, E.assigneeId.value), day = E.planDate.value;
+        $('#rf-clash', sh).innerHTML = u && day ? clashBox(u.name, planClashes(p.id, personKey(u), [day], E.planSlot.value)) : '';
+      };
+      sh.addEventListener('change', drawClash); drawClash();
       const submit = () => {
         const E = f.elements, title = E.title.value.trim();
         if (!title) { E.title.classList.add('invalid'); E.title.focus(); toast("Indiquez l'objet de la demande"); return; }
-        const data = { title, description: E.description.value.trim(), assigneeId: E.assigneeId ? E.assigneeId.value : '', priority: E.priority.value, dueDate: E.dueDate.value, fichesRequises: wanted.slice() };
+        const data = { title, description: E.description.value.trim(), assigneeId: E.assigneeId ? E.assigneeId.value : '', priority: E.priority.value, dueDate: E.dueDate.value, planDate: E.planDate.value, planSlot: E.planSlot.value, fichesRequises: wanted.slice() };
         if (isNew) {
           const nr = { id: uid(), ...data, status: 'ouverte', createdAt: Date.now(), createdBy: state.settings.userName || '' };
           p.requests.push(nr);
@@ -1816,6 +2195,7 @@ function viewRequest(p, r) {
         <div class="full"><dt>Assignée à</dt><dd>${u ? `${avatar(u.name, 'xs')}${esc(u.name)} <span class="muted">(${esc(u.role)})</span>` : 'Personne'}</dd></div>
         <div><dt>Priorité</dt><dd>${r.priority === 'haute' ? '<span class="pill pr-haute">Urgente</span>' : pr.l}</dd></div>
         <div><dt>Échéance</dt><dd class="${overdue ? 'meta overdue' : ''}">${r.dueDate ? fmtDate(r.dueDate) : 'Non définie'}</dd></div>
+        ${r.planDate ? `<div class="full"><dt>Intervention prévue</dt><dd>${fmtDate(r.planDate)} <span class="muted">(${SLOTS[r.planSlot || 'jour'].toLowerCase()})</span></dd></div>` : ''}
         <div class="full"><dt>Créée le</dt><dd>${fmtDate(r.createdAt)}${r.createdBy ? ' par ' + esc(r.createdBy) : ''}</dd></div>
       </dl>
       ${r.description ? `<div class="flabel">Description</div><p class="prewrap">${esc(r.description)}</p>` : ''}
@@ -1868,6 +2248,7 @@ function requestMail(p, r) {
   const u = userById(p, r.assigneeId);
   const L = [`Bonjour${u ? ' ' + u.name : ''},`, '', `Une demande d'intervention vous est adressée sur le projet « ${p.name} ».`, '',
     `Objet : ${r.title}`, `Priorité : ${(PRIO[r.priority] || PRIO.normale).l}`, `Statut : ${(REQ_STATUS[r.status] || REQ_STATUS.ouverte).l}`];
+  if (r.planDate) L.push(`Intervention prévue : ${fmtDate(r.planDate)} (${SLOTS[r.planSlot || 'jour'].toLowerCase()})`);
   if (r.dueDate) L.push(`Échéance : ${fmtDate(r.dueDate)}`);
   if (p.address) L.push(`Adresse du chantier : ${p.address}`);
   if (r.description) L.push('', 'Description :', r.description);
@@ -2682,10 +3063,11 @@ function renderGlobal() {
   const open = ps.reduce((a, p) => a + openReq(p), 0), late = ps.reduce((a, p) => a + lateReq(p), 0);
   const since = dayOffset(-30), cr30 = ps.reduce((a, p) => a + p.reports.filter(r => (r.date || '') >= since).length, 0);
   $('#app').innerHTML = `<div class="wrap wide">
-    <header class="appbar">
+    <header class="appbar tight">
       <button class="icon-btn" data-act="home" aria-label="Retour aux projets">${ic('back')}</button>
       <div class="titlebox"><h1>Vue globale</h1><span class="hint">Synthèse de ${plural(n, 'projet')}</span></div>
       <button class="icon-btn accent" data-act="new-project" aria-label="Nouveau projet" title="Nouveau projet">${ic('plus')}</button>
+      <button class="icon-btn" data-act="global-plan" aria-label="Planning de tous les chantiers" title="Planning de tous les chantiers">${ic('calendar')}</button>
       <button class="icon-btn" data-act="export-csv" aria-label="Exporter en CSV" title="Exporter en CSV">${ic('download')}</button>
       <button class="icon-btn" data-act="settings" aria-label="Paramètres" title="Paramètres">${ic('sliders')}</button>
     </header>
@@ -3492,6 +3874,15 @@ const ACTS = {
   'feed-filter': el => { feedFilter = el.dataset.f; rerender(); },
   'cr-all': () => { crAll = true; rerender(); },
   'cr-fiche-filter': () => { crFicheOnly = !crFicheOnly; rerender(); },
+  'new-plan': el => {
+    const { kind, uid, day, company, trade, key } = el.dataset, p = findP(el), o = { kind, uid, day, company, trade, key };
+    if (p) planForm(p, null, o); else planSitePicker(o);
+  },
+  'global-plan': () => go('#/planning'),
+  'edit-plan': el => { const p = findP(el), e = p && (p.planning || []).find(x => x.id === el.dataset.eid); if (e) planForm(p, e); },
+  'plan-move': el => { planWeek = addDays(planWeek, +el.dataset.n); rerender(); },
+  'plan-by': el => { planBy = el.dataset.k; rerender(); },
+  'plan-today': () => { planWeek = ''; rerender(); },
   'new-request': el => requestForm(findP(el)),
   'view-request': el => { const p = findP(el), r = p && p.requests.find(x => x.id === el.dataset.rid); if (r) viewRequest(p, r); },
   'new-report': el => reportForm(findP(el)),
