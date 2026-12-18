@@ -631,6 +631,8 @@ a.pl-who:hover{text-decoration:underline}
 .pl-rest{margin-bottom:12px}
 .pl-rest h3{font-size:13.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
 @media(min-width:720px){.pl-rest .linked{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pl-ev.cr{background:var(--success-bg);border:1.5px solid var(--success);color:var(--text)}
+.pl-ev.cr.off{background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -700,7 +702,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v64'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v65'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1788,7 +1790,20 @@ const slotsMeet = (a, b) => a === 'jour' || b === 'jour' || a === b;
 const personKey = u => u && (u.email || u.name) ? 'u:' + (lowerMail(u.email) || norm(u.name).trim()) : '';
 const prestaKey = c => 'x:' + norm(c).trim();
 const roleKind = r => r === 'Chef de projet' ? 'cdp' : r === 'Conducteur de travaux' ? 'cdt' : 'autre';
-const NOBODY = 'non-assigne';
+const NOBODY = 'non-assigne', VISIT = 'autres-visites';
+/* Présents et rédacteur d'un compte rendu sont saisis librement (« DAUDIN », « J.GU », « Paul Daudin ») :
+   on les rapproche de l'équipe, seulement quand une seule personne correspond. */
+function reportPeople(p, r) {
+  const names = [r.author || '', ...String(r.presents || '').split(/[\n,;/]+/)].map(x => norm(x).trim()).filter(Boolean);
+  const words = x => norm(x).split(/[\s.-]+/).filter(Boolean), out = new Set();
+  names.forEach(n => {
+    const w = words(n);
+    const exact = p.users.filter(u => norm(u.name).trim() === n || lowerMail(u.email) === n || norm(defaultNameFromEmail(u.email)) === n);
+    const hit = exact.length ? exact : p.users.filter(u => { const x = words(u.name); return x.length && (w.every(a => x.includes(a)) || x.every(a => w.includes(a))); });
+    if (hit.length === 1) out.add(hit[0]);
+  });
+  return [...out];
+}
 
 function planEvents(p) {
   const out = [];
@@ -1805,6 +1820,14 @@ function planEvents(p) {
     if (!day) return;
     out.push({ p, src: r, type: r.planDate ? 'req' : 'due', slot: r.planDate ? r.planSlot || 'jour' : 'jour', days: [day], busy: !!r.planDate && !done, done,
       key: u ? personKey(u) : NOBODY, name: u ? u.name : 'Non assignée', sub: u ? u.role : '', cls: r.planDate ? 'req' : 'due', note: r.title });
+  });
+  /* Un compte rendu vaut visite sur site à sa date d'intervention. */
+  (p.reports || []).forEach(r => {
+    if (!r.date) return;
+    const base = { p, src: r, type: 'rep', slot: 'jour', days: [r.date], busy: false, cls: 'cr', note: (r.title || "Compte rendu d'intervention") + (r.status === 'valide' ? '' : ' (brouillon)') };
+    const who = reportPeople(p, r);
+    if (who.length) who.forEach(u => out.push({ ...base, key: personKey(u), name: u.name, sub: u.role }));
+    else out.push({ ...base, key: VISIT, name: r.author || 'Visite', sub: '' });
   });
   return out;
 }
@@ -1829,14 +1852,13 @@ let planWeek = '', planScope = 'this', planPid = null, planBy = 'site';
 const planWide = matchMedia('(min-width:720px)');
 planWide.addEventListener('change', () => { if (/^#\/(p\/[^/]+\/)?planning/.test(location.hash)) rerender(); });
 
-function planChip(e, p, multi, r, d) {
+function planChip(e, p, multi) {
+  const ACT = { pres: 'edit-plan', rep: 'view-report', req: 'view-request', due: 'view-request' };
   const off = !multi && e.p !== p, site = e.p !== p || multi;
-  const what = e.type === 'pres' ? (e.note || (e.cls === 'presta' ? e.sub : 'Sur site')) : (e.type === 'due' ? 'Échéance : ' : '') + e.note;
+  const what = e.type === 'pres' ? (e.note || (e.cls === 'presta' ? e.sub : 'Sur site')) : (e.type === 'due' ? 'Échéance : ' : e.type === 'rep' ? 'CR : ' : '') + e.note;
   const late = e.type === 'due' && e.days[0] < today();
   const l1 = site ? e.p.name : what, l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', site ? what : ''].filter(Boolean).join(', ');
-  /* Un engagement pris ailleurs ne se modifie pas d'ici : le toucher prépare une présence sur ce chantier, avec l'alerte. */
-  const act = off ? `data-act="new-plan" data-id="${p.id}" data-day="${d}" ${e.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`
-    : `data-act="${e.type === 'pres' ? 'edit-plan' : 'view-request'}" data-id="${e.p.id}" ${e.type === 'pres' ? 'data-eid' : 'data-rid'}="${e.src.id}"`;
+  const act = `data-act="${ACT[e.type]}" data-id="${e.p.id}" ${e.type === 'pres' ? 'data-eid' : 'data-rid'}="${e.src.id}"`;
   return { off, late, l1, l2, what, attrs: `class="pl-ev ${off ? 'off' : e.cls} ${late ? 'late' : ''} ${e.done ? 'done' : ''}" ${act} title="${esc([e.name, e.p.name, what, SLOTS[e.slot]].join(' · '))}"` };
 }
 /* p absent : planning général, tous chantiers confondus. */
@@ -1844,9 +1866,9 @@ function tabPlanning(p) {
   const pid = p ? p.id : '', mine = p ? p.users : [];
   if (planPid !== pid) { planPid = pid; planScope = p ? 'this' : 'all'; }
   if (!planWeek) planWeek = mondayOf(isWeekend(today()) ? addDays(today(), 2) : today());
-  if (!['this', 'abs', 'all'].includes(planScope) && !getP(planScope)) planScope = 'this';
-  const wide = planWide.matches, span = wide ? 14 : 7, multi = !['this', 'abs'].includes(planScope);
-  const scope = planScope === 'all' ? state.projects : multi ? [p, getP(planScope)] : [p];
+  if (!p) planScope = 'all';
+  const wide = planWide.matches, span = wide ? 14 : 7, multi = !p, elsewhere = !!p && planScope === 'all';
+  const scope = p ? [p] : state.projects;
   const all = state.projects.flatMap(planEvents);
   const range = Array.from({ length: span }, (_, i) => addDays(planWeek, i)), inRange = new Set(range);
 
@@ -1857,34 +1879,35 @@ function tabPlanning(p) {
     if (k && roleKind(u.role) !== 'autre' && !rows.has(k)) rows.set(k, { key: k, name: u.name, sub: u.role, cls: roleKind(u.role), uid: x === p ? u.id : (mine.find(v => personKey(v) === k) || {}).id });
   }));
   all.forEach(e => {
-    if (!scope.includes(e.p) || rows.has(e.key) || !e.days.some(d => inRange.has(d))) return;
-    rows.set(e.key, { key: e.key, name: e.name, sub: e.sub, cls: e.type === 'pres' ? e.cls : e.key === NOBODY ? 'none' : 'autre', uid: (mine.find(v => personKey(v) === e.key) || {}).id });
+    if (!scope.includes(e.p) || rows.has(e.key)) return;
+    const seen = o => o.days.some(d => inRange.has(d));
+    if (!seen(e) && !(elsewhere && ![NOBODY, VISIT].includes(e.key) && all.some(o => o.key === e.key && seen(o)))) return;
+    rows.set(e.key, { key: e.key, name: e.key === VISIT ? 'Autres visites' : e.name, sub: e.sub, cls: e.type === 'pres' ? e.cls : [NOBODY, VISIT].includes(e.key) ? 'none' : 'autre', uid: (mine.find(v => personKey(v) === e.key) || {}).id });
   });
   const ord = { cdp: 0, cdt: 1, autre: 2, none: 3, presta: 4 };
   const list = [...rows.values()].sort((a, b) => ord[a.cls] - ord[b.cls] || a.name.localeCompare(b.name, 'fr'));
-  /* Les engagements pris ailleurs n'apparaissent (en gris) que dans « Ce chantier + absences ». */
-  const shown = all.filter(e => rows.has(e.key) && (scope.includes(e.p) || (planScope === 'abs' && e.busy && e.key !== NOBODY)));
-  const at = (k, d) => shown.filter(e => e.key === k && e.days.includes(d)).sort((a, b) => (a.slot === 'aprem') - (b.slot === 'aprem') || (a.p !== p) - (b.p !== p));
+  /* Les engagements pris ailleurs n'apparaissent (en gris) que dans « Tous les chantiers » : mêmes personnes, avec leurs activités ailleurs. */
+  const shown = all.filter(e => rows.has(e.key) && (scope.includes(e.p) || (elsewhere && ![NOBODY, VISIT].includes(e.key))));
+  const at = (k, d) => shown.filter(e => e.key === k && e.days.includes(d)).sort((a, b) => (a.cls === 'cr') - (b.cls === 'cr') || (a.slot === 'aprem') - (b.slot === 'aprem') || (a.p !== p) - (b.p !== p));
   /* Un doublon reste signalé même si l'autre chantier n'est pas affiché. */
   const clash = (evs, d) => evs.some(a => a.busy && a.key !== NOBODY && scope.includes(a.p) && all.some(b => b.busy && b.key === a.key && b.p !== a.p && b.days.includes(d) && slotsMeet(a.slot, b.slot)));
   const days = range.filter(d => !isWeekend(d) || shown.some(e => e.days.includes(d)));
 
   const last = days[days.length - 1], w1 = weekNo(planWeek), w2 = weekNo(last);
-  const others = state.projects.filter(x => x !== p).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const bar = `<div class="zone-head"><h2>Planning</h2><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}">${ic('plus', 15)} Présence</button><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}" data-kind="presta">${ic('plus', 15)} Prestataire</button></div>
     <div class="pl-bar">
       <div class="pl-nav"><button class="icon-btn" data-act="plan-move" data-n="-7" aria-label="Semaine précédente">${ic('back')}</button><button class="btn btn-ghost btn-sm" data-act="plan-today">Aujourd'hui</button><button class="icon-btn" data-act="plan-move" data-n="7" aria-label="Semaine suivante"><span class="flip">${ic('back')}</span></button></div>
       <div class="pl-title">${fmtDay(planWeek, { day: 'numeric', month: 'short' })} – ${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}<small>Semaine${w1 === w2 ? '' : 's'} ${w1}${w1 === w2 ? '' : ' et ' + w2}</small></div>
-      ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="abs" ${planScope === 'abs' ? 'selected' : ''}>Ce chantier + absences</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option>${others.length ? `<optgroup label="Comparer avec">${others.map(x => `<option value="${x.id}" ${planScope === x.id ? 'selected' : ''}>+ ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`}
+      ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option></select>`}
     </div>`;
 
   /* Planning général, une ligne par chantier : qui intervient, quel jour. */
   const bySite = !p && planBy === 'site';
   const sites = bySite ? [...state.projects].sort((a, b) => a.name.localeCompare(b.name, 'fr')) : [];
-  const order = { cdp: 0, cdt: 1, autre: 2, presta: 3, req: 4, due: 5 };
+  const order = { cdp: 0, cdt: 1, autre: 2, presta: 3, req: 4, due: 5, cr: 6 };
   const onSite = (x, d) => all.filter(e => e.p === x && e.days.includes(d)).sort((a, b) => order[a.cls] - order[b.cls] || a.name.localeCompare(b.name, 'fr'));
   const siteChip = (e, d) => {
-    const c = planChip(e, null, true, null, d);
+    const c = planChip(e, null, true);
     const ailleurs = e.busy && e.key !== NOBODY ? [...new Set(all.filter(o => o.busy && o.key === e.key && o.p !== e.p && o.days.includes(d) && slotsMeet(o.slot, e.slot)).map(o => o.p.name))] : [];
     const l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', c.what].filter(Boolean).join(', ');
     return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
@@ -1924,8 +1947,8 @@ function tabPlanning(p) {
         return h + `<div class="pl-who">${r.cls === 'none' ? '' : avatar(r.name, 'xs')}<span>${esc(r.name)}<small>${esc(r.sub)}</small></span></div>` + days.map((d, i) => {
           const evs = at(r.key, d);
           return `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''} ${clash(evs, d) ? 'clash' : ''}" ${r.cls === 'none' ? '' : `data-act="new-plan" data-id="${pid}" data-day="${d}" data-key="${esc(r.key)}" ${r.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`}>${evs.map(e => {
-            const c = planChip(e, p, multi, r, d);
-            return `<button type="button" ${c.attrs}><span>${esc(c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}</button>`;
+            const c = planChip(e, p, multi);
+            return `<button type="button" ${c.attrs}><span>${esc((e.key === VISIT ? e.name + ', ' : '') + c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}</button>`;
           }).join('')}</div>`;
         }).join('');
       }).join('')}
@@ -1936,13 +1959,13 @@ function tabPlanning(p) {
         const evs = at(r.key, d), bad = clash(evs, d);
         /* Ailleurs : utile seulement si la personne compte sur le chantier affiché. */
         return evs.map((e, i) => {
-          const c = planChip(e, p, multi, r, d);
+          const c = planChip(e, p, multi);
           return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc([c.l1, c.l2].filter(Boolean).join(' · '))}</small>${bad && !i ? '<em>Deux chantiers en même temps</em>' : ''}</button>`;
         }).join('');
       }).join('')}</div></section>`).join('');
   }
-  const L = [['var(--info)', 'Chef de projet'], ['#1F7A50', 'Conducteur de travaux'], ['#7650BE', 'Prestataire'], ['var(--accent)', 'Demande planifiée']];
-  return bar + toggle + rest + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${planScope !== 'abs' ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
+  const L = [['var(--info)', 'Chef de projet'], ['#1F7A50', 'Conducteur de travaux'], ['#7650BE', 'Prestataire'], ['var(--accent)', 'Demande planifiée'], ['var(--success-bg);border:1.5px solid var(--success)', 'Visite faite (compte rendu)']];
+  return bar + toggle + rest + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${!elsewhere ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
 }
 /* Depuis le planning général, une présence doit d'abord être rattachée à un chantier. */
 function planSitePicker(o) {
