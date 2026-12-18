@@ -610,18 +610,28 @@ body.noscroll .syncbar{bottom:auto;top:calc(6px + env(safe-area-inset-top,0px))}
 .pl-day-l:empty{display:none}
 .pl-day-l .pl-ev{padding:8px 10px;font-size:14px}
 .pl-day-l .pl-ev small{font-size:12.5px}
-.pl-day-l .pl-ev em{font-style:normal;background:#fff;color:#B3261E;font-weight:700;font-size:12.5px;display:inline-block;border-radius:5px;padding:2px 7px;margin-top:5px}
+.pl-ev em{font-style:normal;background:#fff;color:#B3261E;font-weight:700;font-size:12.5px;display:inline-block;border-radius:5px;padding:2px 7px;margin-top:5px}
 .pl-clash{margin:0 0 14px}
 .pl-clash:empty{display:none}
 .fic.plan{background:var(--info-bg);color:var(--info)}
 .pl-clash .notice{margin:0}
 .pl-grid .pl-ev span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media(max-width:480px){.appbar.tight{gap:6px}.appbar.tight .icon-btn{width:37px}.appbar.tight h1{font-size:19px}.appbar.tight .hint{white-space:nowrap}}
+.pl-grid .pl-ev em{white-space:normal;font-size:11.5px;line-height:1.2;padding:2px 5px}
+a.pl-who:hover{text-decoration:underline}
+.pl-by{max-width:320px;margin-bottom:12px}
+@media(max-width:719px){.pl-by{max-width:none}}
+.pl-day-h a{flex:1;padding:8px 0}
+.pl-sd{display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:start}
+.pl-sd>b{text-align:center;font-size:12.5px;color:var(--muted);font-weight:650;padding:5px 0;border-radius:7px}
+.pl-sd>b i{display:block;font-style:normal;font-size:17px;font-weight:800;color:var(--text);line-height:1.1}
+.pl-sd.now>b,.pl-sd.now>b i{background:var(--accent);color:var(--accent-ink)}
+.pl-sd>div{display:grid;gap:5px}
 .beta-bar{background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:650;text-align:center;padding:7px 12px}.beta-bar button{text-decoration:underline;font-weight:750;min-height:24px;color:inherit}
 </style>
 </head>
 <body>
-<div class="beta-bar">Bêta 2 : données fictives, enregistrées sur cet appareil seulement. <button type="button" id="beta-reset">Réinitialiser</button></div>
+<div class="beta-bar">Bêta 3 : données fictives, enregistrées sur cet appareil seulement. <button type="button" id="beta-reset">Réinitialiser</button></div>
 <div id="app"></div>
 <div id="auth" class="auth" data-boot>
   <div class="auth-box">
@@ -722,7 +732,7 @@ document.getElementById('beta-reset').onclick = () => { try { localStorage.remov
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v63-beta2'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v63-beta3'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'ascae-beta1:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1847,7 +1857,7 @@ function clashBox(name, list, presta) {
     `<br>${esc(e.p.name)}, ${dateSpan(hit[0], hit[hit.length - 1])} (${SLOTS[e.slot].toLowerCase()})`).join('')}${presta ? '<br>À vérifier : le prestataire a peut-être plusieurs équipes.' : ''}</span></div>`;
 }
 
-let planWeek = '', planScope = 'this', planPid = null;
+let planWeek = '', planScope = 'this', planPid = null, planBy = 'site';
 const planWide = matchMedia('(min-width:720px)');
 planWide.addEventListener('change', () => { if (/^#\/(p\/[^/]+\/)?planning/.test(location.hash)) rerender(); });
 
@@ -1899,8 +1909,34 @@ function tabPlanning(p) {
       ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option>${others.length ? `<optgroup label="Comparer avec">${others.map(x => `<option value="${x.id}" ${planScope === x.id ? 'selected' : ''}>+ ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`}
     </div>`;
 
+  /* Planning général, une ligne par chantier : qui intervient, quel jour. */
+  const bySite = !p && planBy === 'site';
+  const sites = bySite ? [...state.projects].sort((a, b) => a.name.localeCompare(b.name, 'fr')) : [];
+  const order = { cdp: 0, cdt: 1, autre: 2, presta: 3, req: 4, due: 5 };
+  const onSite = (x, d) => all.filter(e => e.p === x && e.days.includes(d)).sort((a, b) => order[a.cls] - order[b.cls] || a.name.localeCompare(b.name, 'fr'));
+  const siteChip = (e, d) => {
+    const c = planChip(e, null, true, null, d);
+    const ailleurs = e.busy && e.key !== NOBODY ? [...new Set(all.filter(o => o.busy && o.key === e.key && o.p !== e.p && o.days.includes(d) && slotsMeet(o.slot, e.slot)).map(o => o.p.name))] : [];
+    const l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', c.what].filter(Boolean).join(', ');
+    return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
+  };
+  const toggle = p ? '' : `<div class="seg pl-by">${[['site', 'Par chantier'], ['who', 'Par personne']].map(([k, l]) => `<button type="button" data-act="plan-by" data-k="${k}" class="${k === planBy ? 'active' : ''}" aria-pressed="${k === planBy}">${l}</button>`).join('')}</div>`;
+
   let main;
-  if (wide) {
+  if (bySite && !sites.length) main = '<div class="empty-line">Aucun chantier pour le moment.</div>';
+  else if (bySite && wide) {
+    main = `<div class="pl-scroll"><div class="pl-grid" style="min-width:${190 + days.length * 96}px;grid-template-columns:190px repeat(${days.length},minmax(0,1fr))">
+      <div class="pl-who top">Chantier</div>${days.map(d => `<div class="pl-h ${d === today() ? 'now' : ''}">${fmtDay(d, { weekday: 'short' })}<b>${fmtDay(d, { day: 'numeric' })}</b></div>`).join('')}
+      ${sites.map(x => `<a class="pl-who" href="#/p/${x.id}/planning" title="Ouvrir le planning de ${esc(x.name)}"><span>${esc(x.name)}${x.address ? `<small>${esc(x.address)}</small>` : ''}</span></a>` + days.map((d, i) =>
+        `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''}" data-act="new-plan" data-id="${x.id}" data-day="${d}">${onSite(x, d).map(e => siteChip(e, d)).join('')}</div>`).join('')).join('')}
+    </div></div>`;
+  } else if (bySite) {
+    main = sites.map(x => {
+      const l = days.map(d => [d, onSite(x, d)]).filter(([, evs]) => evs.length);
+      return `<section class="pl-day"><div class="pl-day-h"><a href="#/p/${x.id}/planning">${esc(x.name)}</a><button class="mini" data-act="new-plan" data-id="${x.id}" data-day="${days.includes(today()) ? today() : days[0]}" aria-label="Ajouter sur ${esc(x.name)}">${ic('plus', 18)}</button></div>
+      <div class="pl-day-l">${l.length ? l.map(([d, evs]) => `<div class="pl-sd ${d === today() ? 'now' : ''}"><b>${fmtDay(d, { weekday: 'short' })}<i>${fmtDay(d, { day: 'numeric' })}</i></b><div>${evs.map(e => siteChip(e, d)).join('')}</div></div>`).join('') : '<p class="hint">Rien de prévu cette semaine</p>'}</div></section>`;
+    }).join('');
+  } else if (wide) {
     const sec = t => `<div class="pl-sec"><span>${t}</span></div>`;
     let inPresta = false;
     main = `<div class="pl-scroll"><div class="pl-grid" style="min-width:${180 + days.length * 88}px;grid-template-columns:180px repeat(${days.length},minmax(0,1fr))">
@@ -1929,7 +1965,7 @@ function tabPlanning(p) {
       }).join('')}</div></section>`).join('');
   }
   const L = [['var(--info)', 'Chef de projet'], ['#1F7A50', 'Conducteur de travaux'], ['#7650BE', 'Prestataire'], ['var(--accent)', 'Demande planifiée']];
-  return bar + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${multi ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span></div>`;
+  return bar + toggle + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${multi ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
 }
 /* Depuis le planning général, une présence doit d'abord être rattachée à un chantier. */
 function planSitePicker(o) {
@@ -3880,6 +3916,7 @@ const ACTS = {
   'global-plan': () => go('#/planning'),
   'edit-plan': el => { const p = findP(el), e = p && (p.planning || []).find(x => x.id === el.dataset.eid); if (e) planForm(p, e); },
   'plan-move': el => { planWeek = addDays(planWeek, +el.dataset.n); rerender(); },
+  'plan-by': el => { planBy = el.dataset.k; rerender(); },
   'plan-today': () => { planWeek = ''; rerender(); },
   'new-request': el => requestForm(findP(el)),
   'view-request': el => { const p = findP(el), r = p && p.requests.find(x => x.id === el.dataset.rid); if (r) viewRequest(p, r); },
