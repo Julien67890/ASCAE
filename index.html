@@ -633,6 +633,10 @@ a.pl-who:hover{text-decoration:underline}
 @media(min-width:720px){.pl-rest .linked{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pl-ev.cr{background:var(--success-bg);border:1.5px solid var(--success);color:var(--text)}
 .pl-ev.cr.off{background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
+.pl-ev .pl-tag{display:flex;align-items:center;gap:4px;margin-top:2px;font-weight:700;opacity:1}
+.pl-ev .pl-tag.no{font-weight:500;opacity:.8}
+.linked-row.wrap small{display:block;margin-top:2px;line-height:1.35}
+.pl-grid .pl-ev .pl-tag{white-space:normal;line-height:1.15}
 </style>
 </head>
 <body>
@@ -702,7 +706,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v65'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v66'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1409,7 +1413,7 @@ function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   let view;
   if (parts[0] === 'global') { view = 'global'; entryList = '#/global'; renderGlobal(); }
-  else if (parts[0] === 'planning') { view = 'planning'; entryList = '#/global'; renderPlanning(); }
+  else if (parts[0] === 'planning') { view = 'planning'; renderPlanning(); }
   else if (parts[0] === 'p' && parts[1] && getP(parts[1])) {
     const pr = getP(parts[1]);
     view = 'p/' + parts[1];
@@ -1440,11 +1444,12 @@ function renderHome() {
   const open = ps.reduce((a, p) => a + openReq(p), 0);
   const avg = tot ? Math.round(ps.reduce((a, p) => a + progress(p), 0) / tot) : 0;
   $('#app').innerHTML = `<div class="wrap">
-    <header class="appbar">
+    <header class="appbar tight">
       <div class="brand">${logo()}<h1>ASCAE C&amp;I</h1></div>
       <button class="icon-btn accent" data-act="new-project" aria-label="Nouveau projet" title="Nouveau projet">${ic('plus')}</button>
       <button class="btn btn-ghost btn-sm hide-sm" data-act="global">${ic('table', 17)} Vue globale</button>
       <button class="icon-btn show-sm" data-act="global" aria-label="Vue globale">${ic('table')}</button>
+      <button class="icon-btn" data-act="global-plan" aria-label="Planning de tous les chantiers" title="Planning de tous les chantiers">${ic('calendar')}</button>
       <button class="icon-btn" data-act="settings" aria-label="Paramètres">${ic('sliders')}</button>
     </header>
     <div class="search">${ic('search', 19)}<input id="q" type="search" placeholder="Rechercher un projet, une adresse, un intervenant" value="${esc(homeQuery)}" autocomplete="off" enterkeyhint="search"></div>
@@ -1815,11 +1820,15 @@ function planEvents(p) {
       out.push({ ...base, key: personKey(u), name: u.name, sub: u.role, cls: roleKind(u.role) });
     }
   });
+  /* Une demande peut être portée par un ajout au planning (requestId) : elle n'est alors pas affichée deux fois. */
+  const carried = new Set((p.planning || []).filter(e => e.requestId).map(e => e.requestId));
   (p.requests || []).forEach(r => {
+    if (carried.has(r.id)) return;
     const u = userById(p, r.assigneeId), done = r.status === 'terminee', day = r.planDate || (done ? '' : r.dueDate);
     if (!day) return;
     out.push({ p, src: r, type: r.planDate ? 'req' : 'due', slot: r.planDate ? r.planSlot || 'jour' : 'jour', days: [day], busy: !!r.planDate && !done, done,
       key: u ? personKey(u) : NOBODY, name: u ? u.name : 'Non assignée', sub: u ? u.role : '', cls: r.planDate ? 'req' : 'due', note: r.title });
+    if (r.planDate && r.presta) out.push({ p, src: r, type: 'req', slot: r.planSlot || 'jour', days: [day], busy: !done, done, key: prestaKey(r.presta), name: r.presta, sub: 'Prestataire', cls: 'req', note: r.title });
   });
   /* Un compte rendu vaut visite sur site à sa date d'intervention. */
   (p.reports || []).forEach(r => {
@@ -1830,6 +1839,15 @@ function planEvents(p) {
     else out.push({ ...base, key: VISIT, name: r.author || 'Visite', sub: '' });
   });
   return out;
+}
+/* Demande d'intervention attachée à une case du planning, s'il y en a une. */
+function eventRequest(e) {
+  if (e.type === 'req' || e.type === 'due') return e.src;
+  return e.src.requestId ? e.p.requests.find(r => r.id === e.src.requestId) : null;
+}
+function demandTag(e) {
+  const r = eventRequest(e);
+  return r ? `<small class="pl-tag">${ic('wrench', 12)}Demande ${(REQ_STATUS[r.status] || REQ_STATUS.ouverte).l.toLowerCase()}</small>` : '<small class="pl-tag no">Sans demande</small>';
 }
 /* Ce qui occupe déjà cette personne sur un AUTRE chantier aux jours demandés. */
 function planClashes(pid, key, days, slot) {
@@ -1882,7 +1900,7 @@ function tabPlanning(p) {
     if (!scope.includes(e.p) || rows.has(e.key)) return;
     const seen = o => o.days.some(d => inRange.has(d));
     if (!seen(e) && !(elsewhere && ![NOBODY, VISIT].includes(e.key) && all.some(o => o.key === e.key && seen(o)))) return;
-    rows.set(e.key, { key: e.key, name: e.key === VISIT ? 'Autres visites' : e.name, sub: e.sub, cls: e.type === 'pres' ? e.cls : [NOBODY, VISIT].includes(e.key) ? 'none' : 'autre', uid: (mine.find(v => personKey(v) === e.key) || {}).id });
+    rows.set(e.key, { key: e.key, name: e.key === VISIT ? 'Autres visites' : e.name, sub: e.sub, cls: e.type === 'pres' ? e.cls : [NOBODY, VISIT].includes(e.key) ? 'none' : e.key.startsWith('x:') ? 'presta' : 'autre', uid: (mine.find(v => personKey(v) === e.key) || {}).id });
   });
   const ord = { cdp: 0, cdt: 1, autre: 2, none: 3, presta: 4 };
   const list = [...rows.values()].sort((a, b) => ord[a.cls] - ord[b.cls] || a.name.localeCompare(b.name, 'fr'));
@@ -1894,7 +1912,7 @@ function tabPlanning(p) {
   const days = range.filter(d => !isWeekend(d) || shown.some(e => e.days.includes(d)));
 
   const last = days[days.length - 1], w1 = weekNo(planWeek), w2 = weekNo(last);
-  const bar = `<div class="zone-head"><h2>Planning</h2><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}">${ic('plus', 15)} Présence</button><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}" data-kind="presta">${ic('plus', 15)} Prestataire</button></div>
+  const bar = `<div class="zone-head"><h2>Planning</h2><button class="btn btn-ghost btn-sm" data-act="new-plan" data-id="${pid}">${ic('plus', 15)} Ajouter</button></div>
     <div class="pl-bar">
       <div class="pl-nav"><button class="icon-btn" data-act="plan-move" data-n="-7" aria-label="Semaine précédente">${ic('back')}</button><button class="btn btn-ghost btn-sm" data-act="plan-today">Aujourd'hui</button><button class="icon-btn" data-act="plan-move" data-n="7" aria-label="Semaine suivante"><span class="flip">${ic('back')}</span></button></div>
       <div class="pl-title">${fmtDay(planWeek, { day: 'numeric', month: 'short' })} – ${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}<small>Semaine${w1 === w2 ? '' : 's'} ${w1}${w1 === w2 ? '' : ' et ' + w2}</small></div>
@@ -1910,13 +1928,14 @@ function tabPlanning(p) {
     const c = planChip(e, null, true);
     const ailleurs = e.busy && e.key !== NOBODY ? [...new Set(all.filter(o => o.busy && o.key === e.key && o.p !== e.p && o.days.includes(d) && slotsMeet(o.slot, e.slot)).map(o => o.p.name))] : [];
     const l2 = [e.slot !== 'jour' ? SLOTS[e.slot] : '', c.what].filter(Boolean).join(', ');
-    return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
+    return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${demandTag(e)}${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
   };
   const toggle = p ? '' : `<div class="seg pl-by">${[['site', 'Par chantier'], ['who', 'Par personne']].map(([k, l]) => `<button type="button" data-act="plan-by" data-k="${k}" class="${k === planBy ? 'active' : ''}" aria-pressed="${k === planBy}">${l}</button>`).join('')}</div>`;
 
   /* Une demande ouverte sans date, ou hors des jours affichés, ne doit pas passer inaperçue. */
-  const hidden = !p ? [] : p.requests.filter(r => r.status !== 'terminee' && !days.includes(r.planDate || r.dueDate || '')).sort((a, b) => (a.planDate || a.dueDate || '').localeCompare(b.planDate || b.dueDate || ''));
-  const why = r => r.planDate ? 'Prévue le ' + fmtDate(r.planDate) : !r.dueDate ? 'Sans date' : r.dueDate < today() ? 'En retard, échéance le ' + fmtDate(r.dueDate) : 'Échéance le ' + fmtDate(r.dueDate);
+  const carrier = r => p.planning && p.planning.filter(e => e.requestId === r.id).sort((a, b) => a.start.localeCompare(b.start))[0];
+  const hidden = !p ? [] : p.requests.filter(r => r.status !== 'terminee' && !(carrier(r) ? planEvents(p).some(e => e.src.requestId === r.id && e.type === 'pres' && e.days.some(x => days.includes(x))) : days.includes(r.planDate || r.dueDate || ''))).sort((a, b) => (a.planDate || a.dueDate || '').localeCompare(b.planDate || b.dueDate || ''));
+  const why = r => carrier(r) ? 'Au planning ' + dateSpan(carrier(r).start, carrier(r).end) : r.planDate ? 'Prévue le ' + fmtDate(r.planDate) : !r.dueDate ? 'Sans date' : r.dueDate < today() ? 'En retard, échéance le ' + fmtDate(r.dueDate) : 'Échéance le ' + fmtDate(r.dueDate);
   const rest = !hidden.length ? '' : `<section class="pl-rest"><h3>Demandes ouvertes hors des dates affichées</h3><div class="linked">${hidden.map(r => {
     const u = userById(p, r.assigneeId);
     return `<button type="button" class="linked-row" data-act="view-request" data-id="${p.id}" data-rid="${r.id}">${ic('wrench', 16)}<span><b>${esc(r.title)}</b><small>${esc(why(r))} · ${esc(u ? u.name : 'Non assignée')}</small></span></button>`;
@@ -1948,7 +1967,7 @@ function tabPlanning(p) {
           const evs = at(r.key, d);
           return `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''} ${clash(evs, d) ? 'clash' : ''}" ${r.cls === 'none' ? '' : `data-act="new-plan" data-id="${pid}" data-day="${d}" data-key="${esc(r.key)}" ${r.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`}>${evs.map(e => {
             const c = planChip(e, p, multi);
-            return `<button type="button" ${c.attrs}><span>${esc((e.key === VISIT ? e.name + ', ' : '') + c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}</button>`;
+            return `<button type="button" ${c.attrs}><span>${esc((e.key === VISIT ? e.name + ', ' : '') + c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}${demandTag(e)}</button>`;
           }).join('')}</div>`;
         }).join('');
       }).join('')}
@@ -1960,7 +1979,7 @@ function tabPlanning(p) {
         /* Ailleurs : utile seulement si la personne compte sur le chantier affiché. */
         return evs.map((e, i) => {
           const c = planChip(e, p, multi);
-          return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc([c.l1, c.l2].filter(Boolean).join(' · '))}</small>${bad && !i ? '<em>Deux chantiers en même temps</em>' : ''}</button>`;
+          return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc([c.l1, c.l2].filter(Boolean).join(' · '))}</small>${demandTag(e)}${bad && !i ? '<em>Deux chantiers en même temps</em>' : ''}</button>`;
         }).join('');
       }).join('')}</div></section>`).join('');
   }
@@ -1979,15 +1998,29 @@ function planSitePicker(o) {
     onMount(sh) {
       $$('[data-site]', sh).forEach(b => b.onclick = () => {
         const x = getP(b.dataset.site); if (!x) return;
-        planForm(x, null, { ...o, uid: known ? (x.users.find(u => personKey(u) === o.key) || {}).id : '' });
+        planChoice(x, { ...o, uid: known ? (x.users.find(u => personKey(u) === o.key) || {}).id : '' });
       });
+    }
+  });
+}
+/* Deux façons d'ajouter : une demande suivie, ou un simple positionnement. */
+function planChoice(p, o) {
+  const presta = o.kind === 'presta', who = presta ? o.company : (userById(p, o.uid) || {}).name;
+  const opt = (k, i, t, x) => `<button type="button" class="linked-row wrap" data-add="${k}">${ic(i, 20)}<span><b>${t}</b><small>${x}</small></span></button>`;
+  openSheet({
+    title: 'Que voulez-vous ajouter ?',
+    body: `<p class="hint mb"><b>${esc(p.name)}</b>${who ? ' · ' + esc(who) : ''}${o.day ? ' · ' + fmtDate(o.day) : ''}</p>
+      <div class="linked">${opt('req', 'wrench', "Demande d'intervention", "Une tâche assignée à quelqu'un, avec un statut, un e-mail et un compte rendu.")}${opt('pres', 'calendar', 'Ajout simple au planning', 'Positionner une personne ou un prestataire, sans demande.')}</div>`,
+    onMount(sh) {
+      $('[data-add=req]', sh).onclick = () => requestForm(p, null, { assigneeId: o.uid || '', planDate: o.day || '', presta: presta ? o.company || '' : '' });
+      $('[data-add=pres]', sh).onclick = () => planForm(p, null, o);
     }
   });
 }
 function renderPlanning() {
   $('#app').innerHTML = `<div class="wrap wide">
     <header class="appbar">
-      <button class="icon-btn" data-act="global" aria-label="Retour à la vue globale">${ic('back')}</button>
+      <button class="icon-btn" data-act="back-list" aria-label="Retour">${ic('back')}</button>
       <div class="titlebox"><h1>Planning général</h1><span class="hint">${plural(state.projects.length, 'chantier')}</span></div>
     </header>
     <div class="panel">${tabPlanning(null)}</div>
@@ -2001,12 +2034,14 @@ function knownPrestas(p) {
     o.trade = o.trade || trade || ''; o.phone = o.phone || phone || ''; m.set(k, o);
   };
   [p, ...state.projects.filter(x => x !== p)].forEach(x => (x.planning || []).forEach(e => { if (e.kind === 'presta') add(e.company, e.trade, e.phone); }));
+  (p.requests || []).forEach(r => add(r.presta));
   p.contacts.forEach(c => { if (['Sous-traitant', 'Fournisseur', 'Électricien', 'Couvreur'].includes(c.role)) add(c.company || c.name, '', c.phone); });
   return [...m.values()].sort((a, b) => a.company.localeCompare(b.company, 'fr'));
 }
 function planForm(p, ev, o = {}) {
   const isNew = !ev;
-  const d = ev || { kind: o.kind || 'equipe', userId: o.uid || (p.users.find(u => u.role === 'Conducteur de travaux') || p.users[0] || {}).id || '', company: o.company || '', trade: o.trade || '', phone: '', start: o.day || today(), end: o.day || today(), slot: 'jour', we: false, note: '' };
+  const d = ev || { kind: o.kind || 'equipe', userId: o.uid || (p.users.find(u => u.role === 'Conducteur de travaux') || p.users[0] || {}).id || '', company: o.company || '', trade: o.trade === 'Prestataire' ? '' : o.trade || '', phone: '', start: o.day || today(), end: o.day || today(), slot: 'jour', we: false, note: '', requestId: '' };
+  const reqs = [...p.requests].filter(r => r.status !== 'terminee' || r.id === d.requestId).sort((a, b) => ST_ORD[a.status] - ST_ORD[b.status] || b.createdAt - a.createdAt);
   const gone = !isNew && d.kind !== 'presta' && !userById(p, d.userId);
   let kind = d.kind, slot = d.slot || 'jour';
   const known = knownPrestas(p);
@@ -2029,6 +2064,8 @@ function planForm(p, ev, o = {}) {
       <div class="field"><div class="seg" id="pl-slot">${Object.entries(SLOTS).map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('')}</div></div>
       <div class="pl-clash" id="pl-clash" aria-live="polite"></div>
       <div class="field"><label for="pl-n">Note</label><input id="pl-n" name="note" value="${esc(d.note || '')}" placeholder="Facultatif : objet de la visite, accès…"></div>
+      ${reqs.length ? `<div class="field"><label for="pl-rq">Demande d'intervention liée</label><select id="pl-rq" name="requestId"><option value="">Aucune</option>${reqs.map(r => `<option value="${r.id}" ${r.id === d.requestId ? 'selected' : ''}>${esc(r.title)} (${REQ_STATUS[r.status].l.toLowerCase()})</option>`).join('')}</select>
+        ${!isNew && d.requestId && reqs.some(r => r.id === d.requestId) ? '<button type="button" class="linklike mt-xs" id="pl-open">Ouvrir la demande</button>' : ''}</div>` : ''}
     </form>`,
     foot: `${isNew ? '' : `<button class="btn btn-ghost btn-icon danger" id="pl-del" aria-label="Retirer du planning">${ic('trash', 18)}</button>`}<button class="btn btn-ghost" data-sheet-close>Annuler</button><button class="btn btn-primary" id="pl-save">${isNew ? 'Ajouter' : 'Enregistrer'}</button>`,
     onMount(sh) {
@@ -2057,7 +2094,7 @@ function planForm(p, ev, o = {}) {
       draw();
       const bad = (el, m) => { el.classList.add('invalid'); el.focus(); toast(m); };
       const submit = () => {
-        const a = E.start.value, b = E.end.value, data = { kind, start: a, end: b, slot, we: E.we.checked, note: E.note.value.trim() };
+        const a = E.start.value, b = E.end.value, data = { kind, start: a, end: b, slot, we: E.we.checked, note: E.note.value.trim(), requestId: E.requestId ? E.requestId.value : '' };
         if (kind === 'presta') {
           data.company = E.company.value.trim(); data.trade = E.trade.value.trim(); data.phone = E.phone.value.trim();
           if (!data.company) return bad(E.company, "Indiquez l'entreprise");
@@ -2081,6 +2118,8 @@ function planForm(p, ev, o = {}) {
       };
       $('#pl-save', sh).onclick = submit;
       f.onsubmit = e => { e.preventDefault(); submit(); };
+      const open = $('#pl-open', sh);
+      if (open) open.onclick = () => { const r = p.requests.find(x => x.id === d.requestId); if (r) viewRequest(p, r); };
       const del = $('#pl-del', sh);
       if (del) del.onclick = async () => {
         const n = d.company || d.name;
@@ -2126,9 +2165,10 @@ function reqItem(p, r) {
     </div>
   </div>`;
 }
-function requestForm(p, r) {
+function requestForm(p, r, pre) {
   const isNew = !r;
   const d = r || { title: '', description: '', assigneeId: (p.users.find(u => u.role === 'Conducteur de travaux') || p.users[0] || {}).id || '', priority: 'normale', dueDate: '' };
+  if (isNew && pre) Object.keys(pre).forEach(k => { if (pre[k]) d[k] = pre[k]; });
   openSheet({
     title: isNew ? "Nouvelle demande d'intervention" : 'Modifier la demande',
     body: `<form id="rf" novalidate>
@@ -2145,6 +2185,7 @@ function requestForm(p, r) {
         <div class="field"><label for="rf-pd">Intervention prévue le</label><input id="rf-pd" type="date" name="planDate" value="${esc(d.planDate || '')}"></div>
         <div class="field"><label for="rf-ps">Créneau</label><select id="rf-ps" name="planSlot">${Object.entries(SLOTS).map(([k, l]) => `<option value="${k}" ${k === (d.planSlot || 'jour') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div>
+      <div class="field"><label for="rf-pr">Prestataire concerné</label><input id="rf-pr" name="presta" value="${esc(d.presta || '')}" list="rf-prl" autocomplete="off" placeholder="Facultatif"><datalist id="rf-prl">${knownPrestas(p).map(k => `<option value="${esc(k.company)}">`).join('')}</datalist></div>
       <div class="pl-clash" id="rf-clash" aria-live="polite"></div>
       <div class="field"><div class="flabel">Fiches de contrôle à remplir</div>
         <div class="linked" id="rf-wanted" style="margin-bottom:8px"></div>
@@ -2163,18 +2204,20 @@ function requestForm(p, r) {
       let wanted = reqFiches(d).slice();
       const drawClash = () => {
         const E = f.elements, u = E.assigneeId && userById(p, E.assigneeId.value), day = E.planDate.value;
-        $('#rf-clash', sh).innerHTML = u && day ? clashBox(u.name, planClashes(p.id, personKey(u), [day], E.planSlot.value)) : '';
+        const pr = E.presta.value.trim();
+        $('#rf-clash', sh).innerHTML = !day ? '' : (u ? clashBox(u.name, planClashes(p.id, personKey(u), [day], E.planSlot.value)) : '') + (pr ? clashBox(pr, planClashes(p.id, prestaKey(pr), [day], E.planSlot.value), true) : '');
       };
       sh.addEventListener('change', drawClash); drawClash();
       const submit = () => {
         const E = f.elements, title = E.title.value.trim();
         if (!title) { E.title.classList.add('invalid'); E.title.focus(); toast("Indiquez l'objet de la demande"); return; }
-        const data = { title, description: E.description.value.trim(), assigneeId: E.assigneeId ? E.assigneeId.value : '', priority: E.priority.value, dueDate: E.dueDate.value, planDate: E.planDate.value, planSlot: E.planSlot.value, fichesRequises: wanted.slice() };
+        const data = { title, description: E.description.value.trim(), assigneeId: E.assigneeId ? E.assigneeId.value : '', priority: E.priority.value, dueDate: E.dueDate.value, planDate: E.planDate.value, planSlot: E.planSlot.value, presta: E.presta.value.trim(), fichesRequises: wanted.slice() };
         if (isNew) {
           const nr = { id: uid(), ...data, status: 'ouverte', createdAt: Date.now(), createdBy: state.settings.userName || '' };
           p.requests.push(nr);
           logFeed(p, 'request', 'Demande créée : ' + nr.title
             + (nr.assigneeId && userById(p, nr.assigneeId) ? ' (assignée à ' + userById(p, nr.assigneeId).name + ')' : ''));
+          if (pre && nr.planDate && !inView(nr.planDate, nr.planDate)) planWeek = mondayOf(nr.planDate);
           touch(p);
           const notify = E.notify && E.notify.checked;
           closeSheet(true); toast('Demande créée'); rerender();
@@ -2231,6 +2274,7 @@ function viewRequest(p, r) {
         <div><dt>Priorité</dt><dd>${r.priority === 'haute' ? '<span class="pill pr-haute">Urgente</span>' : pr.l}</dd></div>
         <div><dt>Échéance</dt><dd class="${overdue ? 'meta overdue' : ''}">${r.dueDate ? fmtDate(r.dueDate) : 'Non définie'}</dd></div>
         ${r.planDate ? `<div class="full"><dt>Intervention prévue</dt><dd>${fmtDate(r.planDate)} <span class="muted">(${SLOTS[r.planSlot || 'jour'].toLowerCase()})</span></dd></div>` : ''}
+        ${r.presta ? `<div class="full"><dt>Prestataire concerné</dt><dd>${esc(r.presta)}</dd></div>` : ''}
         <div class="full"><dt>Créée le</dt><dd>${fmtDate(r.createdAt)}${r.createdBy ? ' par ' + esc(r.createdBy) : ''}</dd></div>
       </dl>
       ${r.description ? `<div class="flabel">Description</div><p class="prewrap">${esc(r.description)}</p>` : ''}
@@ -2285,6 +2329,7 @@ function requestMail(p, r) {
     `Objet : ${r.title}`, `Priorité : ${(PRIO[r.priority] || PRIO.normale).l}`, `Statut : ${(REQ_STATUS[r.status] || REQ_STATUS.ouverte).l}`];
   if (r.planDate) L.push(`Intervention prévue : ${fmtDate(r.planDate)} (${SLOTS[r.planSlot || 'jour'].toLowerCase()})`);
   if (r.dueDate) L.push(`Échéance : ${fmtDate(r.dueDate)}`);
+  if (r.presta) L.push(`Prestataire concerné : ${r.presta}`);
   if (p.address) L.push(`Adresse du chantier : ${p.address}`);
   if (r.description) L.push('', 'Description :', r.description);
   if (reqFiches(r).length) { L.push('', 'Fiches de contrôle à remplir :'); reqFiches(r).forEach(id => L.push('  - ' + ficheName(id) + ' (' + ficheRef(id) + ')')); }
@@ -3911,7 +3956,7 @@ const ACTS = {
   'cr-fiche-filter': () => { crFicheOnly = !crFicheOnly; rerender(); },
   'new-plan': el => {
     const { kind, uid, day, company, trade, key } = el.dataset, p = findP(el), o = { kind, uid, day, company, trade, key };
-    if (p) planForm(p, null, o); else planSitePicker(o);
+    if (p) planChoice(p, o); else planSitePicker(o);
   },
   'global-plan': () => go('#/planning'),
   'edit-plan': el => { const p = findP(el), e = p && (p.planning || []).find(x => x.id === el.dataset.eid); if (e) planForm(p, e); },
