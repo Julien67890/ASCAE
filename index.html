@@ -628,6 +628,9 @@ a.pl-who:hover{text-decoration:underline}
 .pl-sd>b i{display:block;font-style:normal;font-size:17px;font-weight:800;color:var(--text);line-height:1.1}
 .pl-sd.now>b,.pl-sd.now>b i{background:var(--accent);color:var(--accent-ink)}
 .pl-sd>div{display:grid;gap:5px}
+.pl-rest{margin-bottom:12px}
+.pl-rest h3{font-size:13.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
+@media(min-width:720px){.pl-rest .linked{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -697,7 +700,7 @@ const fbDb = initializeFirestore(fbApp, {
 /* =========================================================
    Données
    ========================================================= */
-const APP_VERSION = 'v63'; /* à garder identique à CACHE dans sw.js */
+const APP_VERSION = 'v64'; /* à garder identique à CACHE dans sw.js */
 const LS_KEY = 'suivi-chantiers:v1';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1841,9 +1844,9 @@ function tabPlanning(p) {
   const pid = p ? p.id : '', mine = p ? p.users : [];
   if (planPid !== pid) { planPid = pid; planScope = p ? 'this' : 'all'; }
   if (!planWeek) planWeek = mondayOf(isWeekend(today()) ? addDays(today(), 2) : today());
-  if (!['this', 'all'].includes(planScope) && !getP(planScope)) planScope = 'this';
-  const wide = planWide.matches, span = wide ? 14 : 7, multi = planScope !== 'this';
-  const scope = planScope === 'all' ? state.projects : planScope === 'this' ? [p] : [p, getP(planScope)];
+  if (!['this', 'abs', 'all'].includes(planScope) && !getP(planScope)) planScope = 'this';
+  const wide = planWide.matches, span = wide ? 14 : 7, multi = !['this', 'abs'].includes(planScope);
+  const scope = planScope === 'all' ? state.projects : multi ? [p, getP(planScope)] : [p];
   const all = state.projects.flatMap(planEvents);
   const range = Array.from({ length: span }, (_, i) => addDays(planWeek, i)), inRange = new Set(range);
 
@@ -1859,10 +1862,11 @@ function tabPlanning(p) {
   });
   const ord = { cdp: 0, cdt: 1, autre: 2, none: 3, presta: 4 };
   const list = [...rows.values()].sort((a, b) => ord[a.cls] - ord[b.cls] || a.name.localeCompare(b.name, 'fr'));
-  /* Sur ce chantier seul, les engagements pris ailleurs restent visibles en gris. */
-  const shown = all.filter(e => rows.has(e.key) && (scope.includes(e.p) || (e.busy && e.key !== NOBODY)));
+  /* Les engagements pris ailleurs n'apparaissent (en gris) que dans « Ce chantier + absences ». */
+  const shown = all.filter(e => rows.has(e.key) && (scope.includes(e.p) || (planScope === 'abs' && e.busy && e.key !== NOBODY)));
   const at = (k, d) => shown.filter(e => e.key === k && e.days.includes(d)).sort((a, b) => (a.slot === 'aprem') - (b.slot === 'aprem') || (a.p !== p) - (b.p !== p));
-  const clash = evs => evs.some((a, i) => a.busy && a.key !== NOBODY && evs.some((b, j) => j > i && b.busy && a.p !== b.p && slotsMeet(a.slot, b.slot)));
+  /* Un doublon reste signalé même si l'autre chantier n'est pas affiché. */
+  const clash = (evs, d) => evs.some(a => a.busy && a.key !== NOBODY && scope.includes(a.p) && all.some(b => b.busy && b.key === a.key && b.p !== a.p && b.days.includes(d) && slotsMeet(a.slot, b.slot)));
   const days = range.filter(d => !isWeekend(d) || shown.some(e => e.days.includes(d)));
 
   const last = days[days.length - 1], w1 = weekNo(planWeek), w2 = weekNo(last);
@@ -1871,7 +1875,7 @@ function tabPlanning(p) {
     <div class="pl-bar">
       <div class="pl-nav"><button class="icon-btn" data-act="plan-move" data-n="-7" aria-label="Semaine précédente">${ic('back')}</button><button class="btn btn-ghost btn-sm" data-act="plan-today">Aujourd'hui</button><button class="icon-btn" data-act="plan-move" data-n="7" aria-label="Semaine suivante"><span class="flip">${ic('back')}</span></button></div>
       <div class="pl-title">${fmtDay(planWeek, { day: 'numeric', month: 'short' })} – ${fmtDay(last, { day: 'numeric', month: 'short', year: 'numeric' })}<small>Semaine${w1 === w2 ? '' : 's'} ${w1}${w1 === w2 ? '' : ' et ' + w2}</small></div>
-      ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option>${others.length ? `<optgroup label="Comparer avec">${others.map(x => `<option value="${x.id}" ${planScope === x.id ? 'selected' : ''}>+ ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`}
+      ${!p ? '' : `<select id="pl-scope" aria-label="Chantiers affichés"><option value="this">Ce chantier</option><option value="abs" ${planScope === 'abs' ? 'selected' : ''}>Ce chantier + absences</option><option value="all" ${planScope === 'all' ? 'selected' : ''}>Tous les chantiers</option>${others.length ? `<optgroup label="Comparer avec">${others.map(x => `<option value="${x.id}" ${planScope === x.id ? 'selected' : ''}>+ ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`}
     </div>`;
 
   /* Planning général, une ligne par chantier : qui intervient, quel jour. */
@@ -1886,6 +1890,14 @@ function tabPlanning(p) {
     return `<button type="button" ${c.attrs}><span>${esc(e.name)}</span><small>${esc(l2)}</small>${ailleurs.length ? `<em>Aussi sur ${esc(ailleurs.join(', '))}</em>` : ''}</button>`;
   };
   const toggle = p ? '' : `<div class="seg pl-by">${[['site', 'Par chantier'], ['who', 'Par personne']].map(([k, l]) => `<button type="button" data-act="plan-by" data-k="${k}" class="${k === planBy ? 'active' : ''}" aria-pressed="${k === planBy}">${l}</button>`).join('')}</div>`;
+
+  /* Une demande ouverte sans date, ou hors des jours affichés, ne doit pas passer inaperçue. */
+  const hidden = !p ? [] : p.requests.filter(r => r.status !== 'terminee' && !days.includes(r.planDate || r.dueDate || '')).sort((a, b) => (a.planDate || a.dueDate || '').localeCompare(b.planDate || b.dueDate || ''));
+  const why = r => r.planDate ? 'Prévue le ' + fmtDate(r.planDate) : !r.dueDate ? 'Sans date' : r.dueDate < today() ? 'En retard, échéance le ' + fmtDate(r.dueDate) : 'Échéance le ' + fmtDate(r.dueDate);
+  const rest = !hidden.length ? '' : `<section class="pl-rest"><h3>Demandes ouvertes hors des dates affichées</h3><div class="linked">${hidden.map(r => {
+    const u = userById(p, r.assigneeId);
+    return `<button type="button" class="linked-row" data-act="view-request" data-id="${p.id}" data-rid="${r.id}">${ic('wrench', 16)}<span><b>${esc(r.title)}</b><small>${esc(why(r))} · ${esc(u ? u.name : 'Non assignée')}</small></span></button>`;
+  }).join('')}</div></section>`;
 
   let main;
   if (bySite && !sites.length) main = '<div class="empty-line">Aucun chantier pour le moment.</div>';
@@ -1911,7 +1923,7 @@ function tabPlanning(p) {
         if (r.cls === 'presta' && !inPresta) { inPresta = true; h = sec('Prestataires'); }
         return h + `<div class="pl-who">${r.cls === 'none' ? '' : avatar(r.name, 'xs')}<span>${esc(r.name)}<small>${esc(r.sub)}</small></span></div>` + days.map((d, i) => {
           const evs = at(r.key, d);
-          return `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''} ${clash(evs) ? 'clash' : ''}" ${r.cls === 'none' ? '' : `data-act="new-plan" data-id="${pid}" data-day="${d}" data-key="${esc(r.key)}" ${r.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`}>${evs.map(e => {
+          return `<div class="pl-cell ${i && mondayOf(d) !== mondayOf(days[i - 1]) ? 'wk' : ''} ${clash(evs, d) ? 'clash' : ''}" ${r.cls === 'none' ? '' : `data-act="new-plan" data-id="${pid}" data-day="${d}" data-key="${esc(r.key)}" ${r.cls === 'presta' ? `data-kind="presta" data-company="${esc(r.name)}" data-trade="${esc(r.sub)}"` : `data-uid="${r.uid || ''}"`}`}>${evs.map(e => {
             const c = planChip(e, p, multi, r, d);
             return `<button type="button" ${c.attrs}><span>${esc(c.l1)}</span>${c.l2 ? `<small>${esc(c.l2)}</small>` : ''}</button>`;
           }).join('')}</div>`;
@@ -1921,7 +1933,7 @@ function tabPlanning(p) {
   } else {
     main = days.map(d => `<section class="pl-day ${d === today() ? 'now' : ''}"><div class="pl-day-h"><span>${fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="mini" data-act="new-plan" data-id="${pid}" data-day="${d}" aria-label="Ajouter le ${fmtDate(d)}">${ic('plus', 18)}</button></div>
       <div class="pl-day-l">${list.map(r => {
-        const evs = at(r.key, d), bad = clash(evs);
+        const evs = at(r.key, d), bad = clash(evs, d);
         /* Ailleurs : utile seulement si la personne compte sur le chantier affiché. */
         return evs.map((e, i) => {
           const c = planChip(e, p, multi, r, d);
@@ -1930,7 +1942,7 @@ function tabPlanning(p) {
       }).join('')}</div></section>`).join('');
   }
   const L = [['var(--info)', 'Chef de projet'], ['#1F7A50', 'Conducteur de travaux'], ['#7650BE', 'Prestataire'], ['var(--accent)', 'Demande planifiée']];
-  return bar + toggle + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${multi ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
+  return bar + toggle + rest + main + `<div class="pl-legend">${L.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="border:1.5px dashed var(--warning)"></i>Échéance de demande</span>${planScope !== 'abs' ? '' : '<span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Pris sur un autre chantier</span>'}${bySite ? '' : '<span><i style="background:var(--danger-bg);box-shadow:inset 0 0 0 2px var(--danger)"></i>Deux chantiers en même temps</span>'}</div>`;
 }
 /* Depuis le planning général, une présence doit d'abord être rattachée à un chantier. */
 function planSitePicker(o) {
